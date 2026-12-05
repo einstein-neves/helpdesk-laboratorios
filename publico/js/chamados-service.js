@@ -11,9 +11,11 @@
   buscarChamado:id=>api('/tickets/'+id),
   criarChamado:body=>api('/tickets',{method:'POST',body:JSON.stringify(body)}),
   atribuirChamado:(id,tecnicoId)=>api('/tickets/'+id+'/assign',{method:'PATCH',body:JSON.stringify({tecnicoId})}),
+  classificarChamado:(id,departmentId)=>api('/tickets/'+id+'/department',{method:'PATCH',body:JSON.stringify({departmentId})}),
   atualizarStatus:(id,status,observacao)=>api('/tickets/'+id+'/status',{method:'PATCH',body:JSON.stringify({status,observacao})}),
   consultarHistorico:id=>api('/tickets/'+id+'/history'),
-  listarTecnicos:()=>api('/users/technicians')
+  listarDepartamentos:()=>api('/departments'),
+  listarTecnicos:departmentId=>api('/users/technicians?departmentId='+encodeURIComponent(departmentId))
  };
  window.ChamadosService=service;
 })();

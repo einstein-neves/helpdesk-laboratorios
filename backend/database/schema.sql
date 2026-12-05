@@ -1,18 +1,32 @@
 -- Instalacao inicial no Supabase. Nao substitui migracoes de bancos existentes.
 BEGIN;
+CREATE TABLE public.departments (
+ id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ nome VARCHAR(150) NOT NULL CHECK (length(trim(nome)) > 0),
+ ativo BOOLEAN NOT NULL DEFAULT TRUE,
+ criado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ atualizado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX departments_nome_unique ON public.departments (lower(nome));
 CREATE TABLE public.users (
  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  auth_user_id UUID NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE RESTRICT,
  nome VARCHAR(150) NOT NULL CHECK (length(trim(nome)) > 0),
  email VARCHAR(254) NOT NULL CHECK (email = lower(trim(email))),
- perfil VARCHAR(20) NOT NULL DEFAULT 'SOLICITANTE'
-  CHECK (perfil IN ('SOLICITANTE','ATENDENTE','TECNICO','ADMIN')),
+ perfil VARCHAR(20) NOT NULL DEFAULT 'PROFESSOR'
+  CHECK (perfil IN ('PROFESSOR','GESTOR','TECNICO','SUPER_ADMIN')),
  ativo BOOLEAN NOT NULL DEFAULT TRUE,
  criado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX users_email_unique ON public.users (lower(email));
 -- Senhas sao gerenciadas exclusivamente pelo Supabase Auth.
+CREATE TABLE public.user_departments (
+ user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
+ department_id INTEGER NOT NULL REFERENCES public.departments(id) ON DELETE RESTRICT,
+ criado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY (user_id, department_id)
+);
 CREATE TABLE public.tickets (
  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  titulo VARCHAR(200) NOT NULL CHECK (length(trim(titulo)) > 0),
@@ -24,6 +38,7 @@ CREATE TABLE public.tickets (
   CHECK (status IN ('ABERTO','EM_ATENDIMENTO','PENDENTE','RESOLVIDO','FECHADO')),
  solicitante_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
  tecnico_id INTEGER REFERENCES public.users(id) ON DELETE RESTRICT,
+ department_id INTEGER REFERENCES public.departments(id) ON DELETE RESTRICT,
  nivel_sla VARCHAR(2) NOT NULL DEFAULT 'P3' CHECK (nivel_sla IN ('P1','P2','P3','P4')),
  prazo_sla TIMESTAMPTZ NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '24 hours'),
  data_abertura TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -40,13 +55,17 @@ CREATE TABLE public.ticket_history (
 );
 CREATE INDEX tickets_solicitante_idx ON public.tickets(solicitante_id);
 CREATE INDEX tickets_tecnico_idx ON public.tickets(tecnico_id);
+CREATE INDEX tickets_department_idx ON public.tickets(department_id);
+CREATE INDEX user_departments_department_idx ON public.user_departments(department_id,user_id);
 CREATE INDEX tickets_fila_idx ON public.tickets(status, data_abertura);
 CREATE INDEX history_chamado_data_idx ON public.ticket_history(chamado_id, data_alteracao DESC);
 CREATE INDEX history_usuario_idx ON public.ticket_history(usuario_id);
 -- Sem politicas publicas: acesso de usuarios passa pelo Express.
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_departments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ticket_history ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.users, public.tickets, public.ticket_history FROM anon, authenticated;
-REVOKE ALL ON SEQUENCE public.users_id_seq, public.tickets_id_seq, public.ticket_history_id_seq FROM anon, authenticated;
+REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history FROM anon, authenticated;
+REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq FROM anon, authenticated;
 COMMIT;

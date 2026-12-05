@@ -1,9 +1,31 @@
-const PERFIS = Object.freeze(['SOLICITANTE', 'ATENDENTE', 'TECNICO', 'ADMIN']);
+
+const PERFIS = Object.freeze([
+  'PROFESSOR',
+  'GESTOR',
+  'TECNICO',
+  'SUPER_ADMIN'
+]);
 function podeConsultar(user, ticket) {
- return ['ADMIN', 'ATENDENTE'].includes(user.perfil) || ticket.solicitante_id === user.id ||
-  (user.perfil === 'TECNICO' && (ticket.tecnico_id === user.id || (ticket.status === 'ABERTO' && ticket.tecnico_id === null)));
+  return (
+    ['SUPER_ADMIN', 'GESTOR'].includes(user.perfil) ||
+    (user.perfil === 'PROFESSOR' && ticket.solicitante_id === user.id) ||
+    (
+      user.perfil === 'TECNICO' &&
+      (
+        (ticket.tecnico_id === user.id && (ticket.department_id == null || ticket.tecnico_no_departamento === true)) ||
+        (ticket.status === 'ABERTO' && ticket.tecnico_id === null && ticket.tecnico_no_departamento === true)
+      )
+    )
+  );
 }
 function podeAlterarStatus(user, ticket) {
- return user.perfil === 'ADMIN' || (user.perfil === 'TECNICO' && ticket.tecnico_id === user.id);
+  return (
+    user.perfil === 'SUPER_ADMIN' ||
+    (user.perfil === 'TECNICO' && ticket.tecnico_id === user.id && (ticket.department_id == null || ticket.tecnico_no_departamento === true))
+  );
 }
-module.exports = { PERFIS, podeConsultar, podeAlterarStatus };
+module.exports = {
+  PERFIS,
+  podeConsultar,
+  podeAlterarStatus
+};
