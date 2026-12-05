@@ -5,7 +5,7 @@ const { fail } = require("../utils/http");
 // Define quais transições de status são permitidas.
 const transicoesPermitidas = {
     ABERTO: ["EM_ATENDIMENTO"],
-    EM_ATENDIMENTO: ["PENDENTE", "RESOLVIDO"],
+    EM_ATENDIMENTO: ["PENDENTE", "RESOLVIDO"],// talvez coloquemos o aberto aqui.
     PENDENTE: ["EM_ATENDIMENTO", "RESOLVIDO"],
     RESOLVIDO: ["FECHADO"],
     FECHADO: []
@@ -16,7 +16,9 @@ function podeTransicionar(statusAtual, statusNovo) {
     return transicoesPermitidas[statusAtual]?.includes(statusNovo) || false;
 }
 
-// Função responsável por alterar o status e registrar o histórico.
+
+
+//  inicios da Função responsável por alterar o status e registrar o histórico. Einstein
 
 async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null) {
     const conexao = await pool.connect();
@@ -27,8 +29,9 @@ async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null) 
         transacaoIniciada = true;
 
         // Busca o chamado e bloqueia sua linha durante a operação.
+        // Mantém prazo_sla intacto durante todo o ciclo de vida do chamado.
         const resultado = await conexao.query(
-            `SELECT id, status, tecnico_id, solicitante_id
+            `SELECT id, status, tecnico_id, solicitante_id, prazo_sla
              FROM tickets
              WHERE id = $1
              FOR UPDATE`,
@@ -42,7 +45,10 @@ async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null) 
         }
 
         const chamado = resultado.rows[0];
-        if (!usuario || !podeAlterarStatus(usuario, chamado)) throw fail(403, "Sem permiss?o para alterar este chamado.");
+        if (!usuario || !podeAlterarStatus(usuario, chamado)) {
+            throw fail(403, "Sem permissão para alterar este chamado.");
+        }
+
         const statusAnterior = chamado.status;
 
         // Verifica se a transição é permitida.
@@ -59,13 +65,13 @@ async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null) 
             throw fail(400, "A solução aplicada é obrigatória para resolver o chamado.");
         }
 
-        // Atualiza o status do chamado.
+        // Atualiza apenas status e data_atualizacao; prazo_sla permanece fixo.
         const atualizacao = await conexao.query(
             `UPDATE tickets
              SET status = $1,
                  data_atualizacao = CURRENT_TIMESTAMP
              WHERE id = $2
-             RETURNING id, status, data_atualizacao AS "dataAtualizacao"`,
+             RETURNING id, status, prazo_sla AS "prazoSla", data_atualizacao AS "dataAtualizacao"`,
             [statusNovo, chamadoId]
         );
 
@@ -96,7 +102,7 @@ async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null) 
     } finally {
         conexao.release();
     }
-}
+}// fim da edição do status do chamado sla Einstein
 
 
 // Consulta o histórico de alterações de um chamado.
