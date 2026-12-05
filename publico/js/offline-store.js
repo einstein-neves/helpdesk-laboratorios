@@ -71,7 +71,7 @@
     }
 
     async function listarChamados(usuarioId) {
-        const registros = await transacionar(FILA === '' ? FILA : CHAMADOS, 'readonly', (store) =>
+        const registros = await transacionar(CHAMADOS, 'readonly', (store) =>
             store.index('usuarioId').getAll(usuarioId)
         );
         return registros.map((registro) => registro.chamado);

@@ -20,6 +20,7 @@ const SHELL_FILES = [
     '/js/abertura.js',
     '/js/app.js',
     '/js/atendimentos.js',
+    '/js/offline-store.js',
     '/js/auth.bundle.js',
     '/js/chamados-service.js',
     '/js/layout.js',
