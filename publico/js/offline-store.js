@@ -1,0 +1,112 @@
+(function () {
+    'use strict';
+
+    const DB_NAME = 'helpdesk-offline';
+    const DB_VERSION = 1;
+    const CHAMADOS = 'chamados';
+    const FILA = 'fila';
+
+    function abrirBanco() {
+        return new Promise((resolve, reject) => {
+            const pedido = indexedDB.open(DB_NAME, DB_VERSION);
+
+            pedido.onupgradeneeded = () => {
+                const banco = pedido.result;
+
+                if (!banco.objectStoreNames.contains(CHAMADOS)) {
+                    const store = banco.createObjectStore(CHAMADOS, { keyPath: 'chave' });
+                    store.createIndex('usuarioId', 'usuarioId', { unique: false });
+                }
+
+                if (!banco.objectStoreNames.contains(FILA)) {
+                    const store = banco.createObjectStore(FILA, { keyPath: 'id' });
+                    store.createIndex('usuarioId', 'usuarioId', { unique: false });
+                }
+            };
+
+            pedido.onsuccess = () => resolve(pedido.result);
+            pedido.onerror = () => reject(pedido.error);
+        });
+    }
+
+    function transacionar(nomeStore, modo, acao) {
+        return abrirBanco().then((banco) => new Promise((resolve, reject) => {
+            const transacao = banco.transaction(nomeStore, modo);
+            let resultado;
+
+            try {
+                const pedido = acao(transacao.objectStore(nomeStore));
+                if (pedido) pedido.onsuccess = () => { resultado = pedido.result; };
+            } catch (erro) {
+                banco.close();
+                reject(erro);
+                return;
+            }
+
+            transacao.oncomplete = () => {
+                banco.close();
+                resolve(resultado);
+            };
+            transacao.onerror = () => {
+                banco.close();
+                reject(transacao.error);
+            };
+            transacao.onabort = () => {
+                banco.close();
+                reject(transacao.error);
+            };
+        }));
+    }
+
+    async function guardarChamados(usuarioId, chamados) {
+        await transacionar(CHAMADOS, 'readwrite', (store) => {
+            chamados.forEach((chamado) => {
+                store.put({
+                    chave: `${usuarioId}:${chamado.id}`,
+                    usuarioId,
+                    chamado
+                });
+            });
+        });
+    }
+
+    async function listarChamados(usuarioId) {
+        const registros = await transacionar(FILA === '' ? FILA : CHAMADOS, 'readonly', (store) =>
+            store.index('usuarioId').getAll(usuarioId)
+        );
+        return registros.map((registro) => registro.chamado);
+    }
+
+    async function enfileirar(usuarioId, operacao) {
+        const item = {
+            id: crypto.randomUUID(),
+            usuarioId,
+            criadoEm: new Date().toISOString(),
+            estado: 'PENDENTE',
+            tentativas: 0,
+            ...operacao
+        };
+
+        await transacionar(FILA, 'readwrite', (store) => store.put(item));
+        return item;
+    }
+
+    async function listarFila(usuarioId) {
+        const itens = await transacionar(FILA, 'readonly', (store) =>
+            store.index('usuarioId').getAll(usuarioId)
+        );
+        return itens.sort((a, b) => a.criadoEm.localeCompare(b.criadoEm));
+    }
+
+    async function removerDaFila(id) {
+        await transacionar(FILA, 'readwrite', (store) => store.delete(id));
+    }
+
+    window.HelpDeskOfflineStore = {
+        guardarChamados,
+        listarChamados,
+        enfileirar,
+        listarFila,
+        removerDaFila
+    };
+})();

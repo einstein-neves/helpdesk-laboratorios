@@ -132,3 +132,12 @@ function navigation(user) {
     window.HelpDeskLayout?.definirUsuario(user, { sair: signOut });
 }
 window.HelpDeskAuth = { ready, request, authenticate, requireUser, navigation };
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+            .catch((error) => {
+                console.error('Não foi possível ativar o modo offline:', error);
+            });
+    });
+}
