@@ -12,6 +12,7 @@ if (demo.isDemoMode()) {
  router.use(require('./authRoutes'));
  router.use(autenticar);
  router.use('/users', require('./usersRoutes'));
+ router.use('/departments', require('./departmentsRoutes'));
  router.get('/auth/me', exigirUsuario, (req,res) => require('../utils/http').ok(res,req.user));
  router.use('/tickets', exigirUsuario, require('./ticketsRoutes'));
 }

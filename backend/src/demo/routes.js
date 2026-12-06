@@ -4,6 +4,8 @@ const { PERFIS } = require('../config/permissions');
 const { getUser } = require('./config');
 
 const demoUser = getUser();
+const departments = [];
+const userDepartments = new Set();
 const technicians = [{
  id: 2,
  nome: 'Técnico de demonstração',
@@ -49,6 +51,10 @@ function findTicket(value) {
  if (!ticket) throw fail(404, 'Chamado não encontrado.');
  return ticket;
 }
+function withDepartment(ticket) {
+ const department=departments.find(item=>item.id===ticket.departmentId);
+ return {...ticket,departmentName:department?.nome ?? null};
+}
 
 function seedTicket({ id: ticketId, titulo, descricao, laboratorio, categoria, prioridade, status, tecnicoId, openedHoursAgo }) {
  const opened = new Date(Date.now() - openedHoursAgo * 60 * 60 * 1000);
@@ -63,6 +69,8 @@ function seedTicket({ id: ticketId, titulo, descricao, laboratorio, categoria, p
   categoria,
   prioridade,
   status,
+  departmentId: null,
+  departmentName: null,
   solicitanteId: demoUser.id,
   solicitanteNome: demoUser.nome,
   tecnicoId: technician?.id ?? null,
@@ -103,7 +111,51 @@ router.post('/users/me', (req, res) => {
  ok(res, demoUser);
 });
 router.get('/users/me', (req, res) => ok(res, demoUser));
-router.get('/users/technicians', (req, res) => ok(res, technicians.filter(item => item.ativo)));
+router.get('/users/technicians', (req, res) => {
+ const departmentId = req.query.departmentId === undefined ? null : id(req.query.departmentId);
+ const result = technicians.filter(item => item.ativo && (departmentId === null || userDepartments.has(item.id+':'+departmentId)));
+ ok(res,result.map(({id,nome})=>({id,nome})));
+});
+router.get('/departments', (req,res) => ok(res,departments.filter(item=>item.ativo).map(item=>({...item}))));
+router.post('/departments', (req,res) => {
+ if (demoUser.perfil !== 'SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
+ const nome=text(req.body?.nome,'Nome do departamento',150);
+ if (departments.some(item=>item.nome.toLocaleLowerCase()===nome.toLocaleLowerCase())) throw fail(409,'Departamento ja cadastrado.');
+ const department={id:departments.reduce((max,item)=>Math.max(max,item.id),0)+1,nome,ativo:true};
+ departments.push(department);ok(res,{...department},201);
+});
+router.patch('/departments/:departmentId', (req,res) => {
+ if (demoUser.perfil !== 'SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
+ const department=departments.find(item=>item.id===id(req.params.departmentId));
+ if (!department) throw fail(404,'Departamento nao encontrado.');
+ const {nome,ativo}=req.body||{};
+ if(nome===undefined&&ativo===undefined) throw fail(400,'Informe nome ou ativo.');
+ if(nome!==undefined) department.nome=text(nome,'Nome do departamento',150);
+ if(ativo!==undefined&&typeof ativo!=='boolean') throw fail(400,'Ativo deve ser booleano.');
+ if(ativo!==undefined) department.ativo=ativo;
+ ok(res,{...department});
+});
+router.get('/departments/:departmentId/technicians',(req,res)=>{
+ if(demoUser.perfil!=='SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
+ const departmentId=id(req.params.departmentId);
+ if(!departments.some(item=>item.id===departmentId)) throw fail(404,'Departamento nao encontrado.');
+ ok(res,technicians.filter(item=>userDepartments.has(item.id+':'+departmentId)).map(({id,nome,email,ativo})=>({id,nome,email,ativo})));
+});
+router.put('/departments/:departmentId/technicians/:userId',(req,res)=>{
+ if(demoUser.perfil!=='SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
+ const departmentId=id(req.params.departmentId),userId=id(req.params.userId);
+ const department=departments.find(item=>item.id===departmentId&&item.ativo);
+ const technician=technicians.find(item=>item.id===userId&&item.ativo&&item.perfil==='TECNICO');
+ if(!department||!technician) throw fail(400,'Departamento inativo ou usuario nao e tecnico ativo.');
+ userDepartments.add(userId+':'+departmentId);ok(res,{userId,departmentId,associado:true},201);
+});
+router.delete('/departments/:departmentId/technicians/:userId',(req,res)=>{
+ if(demoUser.perfil!=='SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
+ const departmentId=id(req.params.departmentId),userId=id(req.params.userId),key=userId+':'+departmentId;
+ if(tickets.some(item=>item.departmentId===departmentId&&item.tecnicoId===userId&&!['RESOLVIDO','FECHADO'].includes(item.status))) throw fail(409,'Reatribua ou encerre os chamados ativos antes de remover o tecnico do departamento.');
+ if(!userDepartments.delete(key)) throw fail(404,'Associacao de departamento nao encontrada.');
+ ok(res,{userId,departmentId,associado:false});
+});
 router.get('/users', (req, res) => {
  const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
  if (!Number.isSafeInteger(offset) || offset < 0) throw fail(400, 'Offset inválido.');
@@ -118,7 +170,11 @@ router.patch('/users/:id', (req, res) => {
  if (perfil === undefined && ativo === undefined) throw fail(400, 'Informe perfil ou ativo.');
  if (perfil !== undefined && !PERFIS.includes(perfil)) throw fail(400, 'Perfil inválido.');
  if (ativo !== undefined && typeof ativo !== 'boolean') throw fail(400, 'Ativo deve ser booleano.');
- if (userId === demoUser.id && (ativo === false || (perfil !== undefined && perfil !== 'ADMIN'))) {
+ if (user.perfil==='TECNICO' && (ativo===false || (perfil!==undefined && perfil!=='TECNICO')) &&
+     tickets.some(ticket=>ticket.tecnicoId===userId&&!['RESOLVIDO','FECHADO'].includes(ticket.status))) {
+  throw fail(409,'O tecnico possui chamados ativos atribuidos. Resolva-os ou trate as atribuicoes antes de desativar ou mudar o perfil.');
+ }
+ if (userId === demoUser.id && (ativo === false || (perfil !== undefined && perfil !== 'SUPER_ADMIN'))) {
   throw fail(409, 'Não é permitido remover o acesso administrativo da conta demo.');
  }
  if (perfil !== undefined) user.perfil = perfil;
@@ -132,7 +188,7 @@ router.get('/tickets', (req, res) => {
  const statuses = ['ABERTO', 'EM_ATENDIMENTO', 'PENDENTE', 'RESOLVIDO', 'FECHADO'];
  if (req.query.status !== undefined && !statuses.includes(req.query.status)) throw fail(400, 'Status inválido.');
  const result = req.query.status ? tickets.filter(item => item.status === req.query.status) : tickets;
- ok(res, [...result].sort((a, b) => new Date(b.dataAbertura) - new Date(a.dataAbertura)).slice(offset, offset + 50));
+ ok(res, [...result].sort((a, b) => new Date(b.dataAbertura) - new Date(a.dataAbertura)).slice(offset, offset + 50).map(withDepartment));
 });
 router.post('/tickets', (req, res) => {
  const body = req.body || {};
@@ -141,6 +197,9 @@ router.post('/tickets', (req, res) => {
  const laboratorio = text(body.laboratorio, 'Laboratório', 150);
  const categoria = body.categoria == null ? null : text(body.categoria, 'Categoria', 100);
  const prioridade = body.prioridade ?? 'MEDIA';
+ const departmentId=id(body.departmentId);
+ const department=departments.find(item=>item.id===departmentId&&item.ativo);
+ if(!department) throw fail(400,'Departamento invalido ou inativo.');
  const nivelSla = body.nivelSla ?? { ALTA: 'P2', MEDIA: 'P3', BAIXA: 'P4' }[prioridade];
  if (!['ALTA', 'MEDIA', 'BAIXA'].includes(prioridade) || !sla[nivelSla] || sla[nivelSla].prioridade !== prioridade) {
   throw fail(400, 'Prioridade ou SLA inválido.');
@@ -154,6 +213,8 @@ router.post('/tickets', (req, res) => {
   categoria,
   prioridade,
   status: 'ABERTO',
+  departmentId:department.id,
+  departmentName:department.nome,
   solicitanteId: demoUser.id,
   solicitanteNome: demoUser.nome,
   tecnicoId: null,
@@ -164,13 +225,26 @@ router.post('/tickets', (req, res) => {
   prazoSla: new Date(now.getTime() + sla[nivelSla].horas * 60 * 60 * 1000).toISOString()
  };
  tickets.unshift(ticket);
- ok(res, ticket, 201);
+ ok(res, withDepartment(ticket), 201);
 });
-router.get('/tickets/:id', (req, res) => ok(res, findTicket(req.params.id)));
+router.get('/tickets/:id', (req, res) => ok(res, withDepartment(findTicket(req.params.id))));
+router.patch('/tickets/:id/department', (req,res) => {
+ if(demoUser.perfil!=='SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
+ const ticket=findTicket(req.params.id);
+ if(ticket.departmentId!==null) throw fail(409,'Chamado ja possui departamento.');
+ const departmentId=id(req.body?.departmentId);
+ const department=departments.find(item=>item.id===departmentId&&item.ativo);
+ if(!department) throw fail(400,'Departamento invalido ou inativo.');
+ if(ticket.tecnicoId!==null&&!userDepartments.has(ticket.tecnicoId+':'+departmentId)) throw fail(409,'O tecnico atualmente atribuido nao pertence ao departamento escolhido. Associe-o ao departamento ou trate a atribuicao antes de classificar.');
+ ticket.departmentId=department.id;ticket.departmentName=department.nome;ticket.dataAtualizacao=new Date().toISOString();
+ ok(res,withDepartment(ticket));
+});
 router.patch('/tickets/:id/assign', (req, res) => {
  const ticket = findTicket(req.params.id);
  const technicianId = id(req.body?.tecnicoId);
- const technician = technicians.find(item => item.id === technicianId && item.ativo);
+ const department=departments.find(item=>item.id===ticket.departmentId&&item.ativo);
+ if(!department) throw fail(409,'O departamento do chamado esta inativo; nao e possivel atribuir um tecnico.');
+ const technician = technicians.find(item => item.id === technicianId && item.ativo && userDepartments.has(item.id+':'+ticket.departmentId));
  if (!technician) throw fail(400, 'Técnico inválido ou desativado.');
  if (ticket.status !== 'ABERTO' || ticket.tecnicoId !== null) {
   throw fail(409, 'Chamado não disponível para atribuição.');
@@ -180,7 +254,7 @@ router.patch('/tickets/:id/assign', (req, res) => {
  ticket.status = 'EM_ATENDIMENTO';
  ticket.dataAtualizacao = new Date().toISOString();
  addHistory(ticket, 'ABERTO', 'EM_ATENDIMENTO', 'Chamado atribuído a ' + technician.nome + '.');
- ok(res, ticket);
+ ok(res, withDepartment(ticket));
 });
 router.patch('/tickets/:id/status', (req, res) => {
  const ticket = findTicket(req.params.id);

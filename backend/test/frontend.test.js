@@ -12,12 +12,12 @@ function page(file) {
 function script(dom, file) { dom.window.eval(fs.readFileSync(path.join(publicDir, 'js', file), 'utf8')); }
 async function settle() { for (let i=0;i<8;i++) await new Promise(resolve=>setImmediate(resolve)); }
 
-test('home mostra administração somente para admin', async () => {
- for (const perfil of ['SOLICITANTE','ADMIN']) {
+test('home mostra administração somente para super admin', async () => {
+ for (const perfil of ['PROFESSOR','SUPER_ADMIN']) {
   const dom=page('index.html');
   dom.window.HelpDeskAuth={requireUser:async()=>({nome:'Teste',perfil}),navigation:()=>{}};
   script(dom,'app.js'); await settle();
-  assert.equal(dom.window.document.querySelector('#administracao').hidden,perfil!=='ADMIN');
+  assert.equal(dom.window.document.querySelector('#administracao').hidden,perfil!=='SUPER_ADMIN');
   assert.equal(dom.window.document.querySelector('#acoes').hidden,false);
   dom.window.close();
  }
@@ -29,26 +29,28 @@ test('abertura usa a API e não envia identidade ou prazo controlado pelo navega
  dom.window.HelpDeskAuth={navigation:()=>{}};
  dom.window.ChamadosService={
   iniciar:async()=>({id:1,nome:'Pessoa autenticada'}),listarChamados:async()=>[],
+  listarDepartamentos:async()=>[{id:7,nome:'Departamento de teste'}],
   criarChamado:async body=>{created=body;return {id:8,prazoSla:'2026-11-12T12:00:00Z'};}
  };
  script(dom,'abertura.js');await settle();
  assert.equal(doc.querySelector('#solicitante').readOnly,true);
  doc.querySelector('#titulo').value='Projetor com falha';
  doc.querySelector('#descricao').value='Não apresenta imagem';
- doc.querySelector('#laboratorio').selectedIndex=1;doc.querySelector('#categoria').selectedIndex=1;
+ doc.querySelector('#departamento').value='7';doc.querySelector('#laboratorio').selectedIndex=1;doc.querySelector('#categoria').selectedIndex=1;
  doc.querySelector('#prioridade').value='P1';
  doc.querySelector('#formChamado').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));await settle();
  assert.equal(created.nivelSla,'P1');assert.equal(created.prioridade,'ALTA');
+ assert.equal(created.departmentId,'7');
  assert.equal(created.solicitanteId,undefined);assert.equal(created.prazoSla,undefined);
  assert.ok(doc.querySelector('#mensagem').textContent.includes('#8'));
  dom.window.close();
 });
 
-test('solicitante vê seus chamados e histórico sem controles de técnico', async () => {
+test('professor vê seus chamados e histórico sem controles de técnico', async () => {
  const dom=page('atendimentos.html'), doc=dom.window.document;
  dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
  dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
- const user={id:1,nome:'Solicitante',perfil:'SOLICITANTE'};
+ const user={id:1,nome:'Solicitante',perfil:'PROFESSOR'};
  const ticket={id:8,titulo:'Chamado real',descricao:'Descrição',categoria:'Rede',laboratorio:'Lab',prioridade:'MEDIA',status:'ABERTO',tecnicoId:null,solicitanteId:1,dataAbertura:'2026-11-11T12:00:00Z'};
  dom.window.HelpDeskAuth={navigation:()=>{}};
  dom.window.ChamadosService={tecnicoAtual:user,iniciar:async()=>user,listarChamados:async()=>[ticket],buscarChamado:async()=>ticket,consultarHistorico:async()=>[]};
@@ -117,7 +119,7 @@ test('login identifica o modo demo e mostra o e-mail local sem oferecer cadastro
  const dom=page('login.html'), doc=dom.window.document;
  dom.window.HelpDeskAuth={
   ready:Promise.resolve({mode:'demo',demoEmail:'demo@localhost.test',auth:{getSession:async()=>({data:{session:null}})}}),
-  requireUser:async()=>({id:1,nome:'Desenvolvedor',perfil:'ADMIN'})
+  requireUser:async()=>({id:1,nome:'Desenvolvedor',perfil:'SUPER_ADMIN'})
  };
  script(dom,'login.js');await settle();
  assert.equal(doc.querySelector('#titulo').textContent,'Acesso do desenvolvedor');

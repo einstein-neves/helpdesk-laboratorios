@@ -2,6 +2,7 @@
     const form = document.querySelector('#formChamado');
     const message = document.querySelector('#mensagem');
     const submit = form.querySelector('[type=submit]');
+    const departmentSelect = document.querySelector('#departamento');
     let user;
 
     submit.disabled = true;
@@ -36,13 +37,14 @@
         const body = {
             titulo: document.querySelector('#titulo').value.trim(),
             descricao: document.querySelector('#descricao').value.trim(),
+            departmentId: departmentSelect.value,
             laboratorio: document.querySelector('#laboratorio').value,
             categoria: document.querySelector('#categoria').value,
             prioridade: prioridades[nivelSla],
             nivelSla,
         };
 
-        if (!body.titulo || !body.descricao || !body.laboratorio || !body.categoria || !body.prioridade) {
+        if (!body.titulo || !body.descricao || !body.departmentId || !body.laboratorio || !body.categoria || !body.prioridade) {
             message.textContent = 'Preencha todos os campos.';
             return;
         }
@@ -73,6 +75,14 @@
         try {
             user = await ChamadosService.iniciar();
             HelpDeskAuth.navigation(user);
+            const departments = await ChamadosService.listarDepartamentos();
+            departmentSelect.replaceChildren(new Option('Escolha...', ''));
+            for (const department of departments) departmentSelect.add(new Option(department.nome, department.id));
+            if (!departments.length) {
+                departmentSelect.replaceChildren(new Option('Nenhum departamento ativo cadastrado', ''));
+                message.textContent = 'Peça ao Super Admin para cadastrar um departamento.';
+                return;
+            }
             const input = document.querySelector('#solicitante');
             input.value = user.nome;
             input.readOnly = true;
