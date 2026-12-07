@@ -4,7 +4,9 @@ const { PERFIS } = require('../config/permissions');
 const { getUser } = require('./config');
 
 const demoUser = getUser();
-const departments = [];
+const departments = [
+    { id: 1, nome: 'Departamento de demonstração', ativo: true },
+];
 const userDepartments = new Set();
 const technicians = [{
  id: 2,
@@ -15,6 +17,7 @@ const technicians = [{
 }];
 const tickets = [];
 const histories = new Map();
+const statusOperations = new Map();
 let nextTicketId = 1100;
 
 const sla = {
@@ -257,24 +260,78 @@ router.patch('/tickets/:id/assign', (req, res) => {
  ok(res, withDepartment(ticket));
 });
 router.patch('/tickets/:id/status', (req, res) => {
- const ticket = findTicket(req.params.id);
- const status = req.body?.status;
- const observation = req.body?.observacao;
- if (typeof status !== 'string' || !status.trim()) throw fail(400, 'O novo status é obrigatório.');
- if (observation !== undefined && observation !== null &&
-     (typeof observation !== 'string' || observation.length > 2000)) {
-  throw fail(400, 'A observação deve ser um texto de até 2000 caracteres.');
- }
- const next = status.trim();
- if (!Object.hasOwn(transitions, next)) throw fail(400, 'Status inválido.');
- if (!transitions[ticket.status].includes(next)) {
-  throw fail(409, `Não é permitido alterar o status de ${ticket.status} para ${next}.`);
- }
- const previous = ticket.status;
- ticket.status = next;
- ticket.dataAtualizacao = new Date().toISOString();
- addHistory(ticket, previous, next, observation?.trim() || null);
- ok(res, { id: ticket.id, status: ticket.status, dataAtualizacao: ticket.dataAtualizacao });
+    const ticket = findTicket(req.params.id);
+    const status = req.body?.status;
+    const observation = req.body?.observacao;
+    const clientOperationId = req.body?.clientOperationId;
+
+    if (typeof status !== 'string' || !status.trim()) {
+        throw fail(400, 'O novo status é obrigatório.');
+    }
+
+    if (observation !== undefined && observation !== null &&
+        (typeof observation !== 'string' || observation.length > 2000)) {
+        throw fail(400, 'A observação deve ser um texto de até 2000 caracteres.');
+    }
+
+    const next = status.trim();
+    if (!Object.hasOwn(transitions, next)) {
+        throw fail(400, 'Status inválido.');
+    }
+
+    const formatoUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (clientOperationId != null &&
+        (typeof clientOperationId !== 'string' || !formatoUuid.test(clientOperationId))) {
+        throw fail(400, 'Identificador da operação inválido.');
+    }
+
+    const observacaoNormalizada = observation?.trim() || null;
+    const operationKey = clientOperationId
+        ? demoUser.id + ':' + clientOperationId
+        : null;
+
+    if (operationKey) {
+        const anterior = statusOperations.get(operationKey);
+
+        if (anterior) {
+            const mesmaOperacao =
+                String(anterior.ticketId) === String(ticket.id) &&
+                anterior.status === next &&
+                anterior.observacao === observacaoNormalizada;
+
+            if (!mesmaOperacao) {
+                throw fail(409, 'Identificador da operação já utilizado.');
+            }
+
+            return ok(res, anterior.resultado);
+        }
+    }
+
+    if (!transitions[ticket.status].includes(next)) {
+        throw fail(409, `Não é permitido alterar o status de ${ticket.status} para ${next}.`);
+    }
+
+    const previous = ticket.status;
+    ticket.status = next;
+    ticket.dataAtualizacao = new Date().toISOString();
+    addHistory(ticket, previous, next, observacaoNormalizada);
+
+    const resultado = {
+        id: ticket.id,
+        status: ticket.status,
+        dataAtualizacao: ticket.dataAtualizacao,
+    };
+
+    if (operationKey) {
+        statusOperations.set(operationKey, {
+            ticketId: ticket.id,
+            status: next,
+            observacao: observacaoNormalizada,
+            resultado,
+        });
+    }
+
+    ok(res, resultado);
 });
 router.get('/tickets/:id/history', (req, res) => {
  const ticket = findTicket(req.params.id);

@@ -52,7 +52,8 @@ CREATE TABLE public.ticket_history (
  status_anterior VARCHAR(20) NOT NULL CHECK (status_anterior IN ('ABERTO','EM_ATENDIMENTO','PENDENTE','RESOLVIDO','FECHADO')),
  status_novo VARCHAR(20) NOT NULL CHECK (status_novo IN ('ABERTO','EM_ATENDIMENTO','PENDENTE','RESOLVIDO','FECHADO')),
  observacao TEXT CHECK (length(observacao) <= 2000),
- data_alteracao TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+ data_alteracao TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ client_operation_id UUID
 );
 CREATE INDEX tickets_solicitante_idx ON public.tickets(solicitante_id);
 CREATE INDEX tickets_tecnico_idx ON public.tickets(tecnico_id);
@@ -63,6 +64,8 @@ CREATE INDEX history_chamado_data_idx ON public.ticket_history(chamado_id, data_
 CREATE INDEX history_usuario_idx ON public.ticket_history(usuario_id);
 CREATE UNIQUE INDEX tickets_solicitante_client_request_unique
     ON public.tickets (solicitante_id, client_request_id);
+CREATE UNIQUE INDEX ticket_history_usuario_operation_unique
+    ON public.ticket_history (usuario_id, client_operation_id);
 -- Sem politicas publicas: acesso de usuarios passa pelo Express.
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;

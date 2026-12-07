@@ -400,23 +400,33 @@
     }
 
     document.querySelector('#salvarStatus').addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            await ChamadosService.atualizarStatus(
-                estado.chamadoSelecionadoId,
-                document.querySelector('#novoStatus').value,
-                document.querySelector('#observacaoStatus').value.trim()
+    const button = event.currentTarget;
+    button.disabled = true;
+
+    try {
+        const resultado = await ChamadosService.atualizarStatus(
+            estado.chamadoSelecionadoId,
+            document.querySelector('#novoStatus').value,
+            document.querySelector('#observacaoStatus').value.trim()
+        );
+
+        await carregarChamados();
+        await abrirDetalhes(estado.chamadoSelecionadoId);
+
+        if (resultado?.pendenteOffline) {
+            mostrarToast(
+                'Status salvo neste dispositivo. Será enviado quando a conexão voltar.',
+                'sucesso'
             );
-            await carregarChamados();
-            await abrirDetalhes(estado.chamadoSelecionadoId);
+        } else {
             mostrarToast('Status atualizado.', 'sucesso');
-        } catch (error) {
-            mostrarToast(error.message, 'erro');
-        } finally {
-            button.disabled = false;
         }
-    });
+    } catch (error) {
+        mostrarToast(error.message, 'erro');
+    } finally {
+        button.disabled = false;
+    }
+});
 
     document.querySelector('#atribuirTecnico').addEventListener('click', async (event) => {
         const button = event.currentTarget;
@@ -435,6 +445,23 @@
             button.disabled = false;
         }
     });
+
+window.addEventListener('helpdesk:offline-sync', async (event) => {
+    const total = event.detail?.sincronizados || 0;
+    if (!total) return;
+
+    await carregarChamados();
+
+    if (estado.chamadoSelecionadoId) {
+        await abrirDetalhes(estado.chamadoSelecionadoId);
+    }
+
+    const texto = total === 1
+        ? 'operação pendente foi sincronizada.'
+        : 'operações pendentes foram sincronizadas.';
+
+    mostrarToast(`${total} ${texto}`, 'sucesso');
+});
 
     iniciar().catch((error) => {
         elementos.estadoCarregando.hidden = true;

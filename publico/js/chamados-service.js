@@ -52,14 +52,19 @@ async sincronizarFila() {
 
     for (const item of itens) {
         try {
-            if (item.tipo !== 'CRIAR_CHAMADO') {
-                throw new Error('Tipo de operacao ainda nao suportado.');
-            }
-
-            await api('/tickets', {
-                method: 'POST',
-                body: JSON.stringify(item.payload),
-            });
+            if (item.tipo === 'CRIAR_CHAMADO') {
+    await api('/tickets', {
+        method: 'POST',
+        body: JSON.stringify(item.payload),
+    });
+} else if (item.tipo === 'ATUALIZAR_STATUS') {
+    await api('/tickets/' + item.ticketId + '/status', {
+        method: 'PATCH',
+        body: JSON.stringify(item.payload),
+    });
+} else {
+    throw new Error('Tipo de operacao ainda nao suportado.');
+}
 
             await window.HelpDeskOfflineStore.removerDaFila(item.id);
             sincronizados += 1;
@@ -86,7 +91,40 @@ async sincronizarFila() {
     return sincronizados;
 },
 
-  buscarChamado:id=>api('/tickets/'+id),
+  async buscarChamado(id) {
+    try {
+        const chamado = await api('/tickets/' + id);
+
+        if (service.tecnicoAtual) {
+            await window.HelpDeskOfflineStore.guardarChamados(
+                service.tecnicoAtual.id,
+                [chamado]
+            );
+        }
+
+        return chamado;
+    } catch (erro) {
+        const falhaDeRede = !navigator.onLine || erro instanceof TypeError;
+
+        if (!falhaDeRede || !service.tecnicoAtual) {
+            throw erro;
+        }
+
+        const chamados = await window.HelpDeskOfflineStore.listarChamados(
+            service.tecnicoAtual.id
+        );
+        const chamadoSalvo = chamados.find(
+            (item) => String(item.id) === String(id)
+        );
+
+        if (!chamadoSalvo) {
+            throw erro;
+        }
+
+        return chamadoSalvo;
+    }
+},
+
   async criarChamado(body) {
     const payload = {
         ...body,
@@ -122,7 +160,44 @@ async sincronizarFila() {
 },
   atribuirChamado:(id,tecnicoId)=>api('/tickets/'+id+'/assign',{method:'PATCH',body:JSON.stringify({tecnicoId})}),
   classificarChamado:(id,departmentId)=>api('/tickets/'+id+'/department',{method:'PATCH',body:JSON.stringify({departmentId})}),
-  atualizarStatus:(id,status,observacao)=>api('/tickets/'+id+'/status',{method:'PATCH',body:JSON.stringify({status,observacao})}),
+  async atualizarStatus(id, status, observacao) {
+    const payload = {
+        status,
+        observacao,
+        clientOperationId: crypto.randomUUID(),
+    };
+
+    try {
+        return await api('/tickets/' + id + '/status', {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+        });
+    } catch (erro) {
+        const falhaDeRede = !navigator.onLine || erro instanceof TypeError;
+
+        if (!falhaDeRede || !service.tecnicoAtual) {
+            throw erro;
+        }
+
+        await window.HelpDeskOfflineStore.enfileirar(service.tecnicoAtual.id, {
+            tipo: 'ATUALIZAR_STATUS',
+            ticketId: id,
+            clientOperationId: payload.clientOperationId,
+            payload,
+        });
+
+    await window.HelpDeskOfflineStore.atualizarChamado(
+    service.tecnicoAtual.id,
+    id,
+    {
+        status,
+        dataAtualizacao: new Date().toISOString(),
+    }
+);
+
+        return { id, status, pendenteOffline: true };
+    }
+},
   consultarHistorico:id=>api('/tickets/'+id+'/history'),
 async listarDepartamentos() {
     try {

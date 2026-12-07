@@ -93,6 +93,25 @@
     return transacionar(DEPARTAMENTOS, 'readonly', (store) => store.getAll());
 }
 
+async function atualizarChamado(usuarioId, chamadoId, alteracoes) {
+    const chave = `${usuarioId}:${chamadoId}`;
+
+    await transacionar(CHAMADOS, 'readwrite', (store) => {
+        const pedido = store.get(chave);
+
+        pedido.onsuccess = () => {
+            if (!pedido.result) return;
+
+            pedido.result.chamado = {
+                ...pedido.result.chamado,
+                ...alteracoes,
+            };
+
+            store.put(pedido.result);
+        };
+    });
+}
+
     async function enfileirar(usuarioId, operacao) {
         const item = {
             id: crypto.randomUUID(),
@@ -127,6 +146,7 @@
     listarChamados,
     guardarDepartamentos,
     listarDepartamentos,
+    atualizarChamado,
     enfileirar,
     listarFila,
     removerDaFila
