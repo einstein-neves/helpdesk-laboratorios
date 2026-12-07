@@ -39,6 +39,7 @@ CREATE TABLE public.tickets (
  solicitante_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
  tecnico_id INTEGER REFERENCES public.users(id) ON DELETE RESTRICT,
  department_id INTEGER REFERENCES public.departments(id) ON DELETE RESTRICT,
+ client_request_id UUID,
  nivel_sla VARCHAR(2) NOT NULL DEFAULT 'P3' CHECK (nivel_sla IN ('P1','P2','P3','P4')),
  prazo_sla TIMESTAMPTZ NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '24 hours'),
  data_abertura TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -60,6 +61,8 @@ CREATE INDEX user_departments_department_idx ON public.user_departments(departme
 CREATE INDEX tickets_fila_idx ON public.tickets(status, data_abertura);
 CREATE INDEX history_chamado_data_idx ON public.ticket_history(chamado_id, data_alteracao DESC);
 CREATE INDEX history_usuario_idx ON public.ticket_history(usuario_id);
+CREATE UNIQUE INDEX tickets_solicitante_client_request_unique
+    ON public.tickets (solicitante_id, client_request_id);
 -- Sem politicas publicas: acesso de usuarios passa pelo Express.
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;

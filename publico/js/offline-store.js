@@ -2,9 +2,10 @@
     'use strict';
 
     const DB_NAME = 'helpdesk-offline';
-    const DB_VERSION = 1;
+    const DB_VERSION = 2;
     const CHAMADOS = 'chamados';
     const FILA = 'fila';
+    const DEPARTAMENTOS = 'departamentos';
 
     function abrirBanco() {
         return new Promise((resolve, reject) => {
@@ -21,6 +22,10 @@
                 if (!banco.objectStoreNames.contains(FILA)) {
                     const store = banco.createObjectStore(FILA, { keyPath: 'id' });
                     store.createIndex('usuarioId', 'usuarioId', { unique: false });
+                }
+
+                if (!banco.objectStoreNames.contains(DEPARTAMENTOS)) {
+                    banco.createObjectStore(DEPARTAMENTOS, { keyPath: 'id' });
                 }
             };
 
@@ -77,6 +82,17 @@
         return registros.map((registro) => registro.chamado);
     }
 
+    async function guardarDepartamentos(departamentos) {
+    await transacionar(DEPARTAMENTOS, 'readwrite', (store) => {
+        store.clear();
+        departamentos.forEach((departamento) => store.put(departamento));
+    });
+}
+
+    async function listarDepartamentos() {
+    return transacionar(DEPARTAMENTOS, 'readonly', (store) => store.getAll());
+}
+
     async function enfileirar(usuarioId, operacao) {
         const item = {
             id: crypto.randomUUID(),
@@ -98,15 +114,21 @@
         return itens.sort((a, b) => a.criadoEm.localeCompare(b.criadoEm));
     }
 
+    async function atualizarItemFila(item) {
+    await transacionar(FILA, 'readwrite', (store) => store.put(item));
+    }
+
     async function removerDaFila(id) {
         await transacionar(FILA, 'readwrite', (store) => store.delete(id));
     }
 
     window.HelpDeskOfflineStore = {
-        guardarChamados,
-        listarChamados,
-        enfileirar,
-        listarFila,
-        removerDaFila
-    };
+    guardarChamados,
+    listarChamados,
+    guardarDepartamentos,
+    listarDepartamentos,
+    enfileirar,
+    listarFila,
+    removerDaFila
+};
 })();

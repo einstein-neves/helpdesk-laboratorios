@@ -49,26 +49,122 @@ async function buscar(req,res) {
   await client.query('COMMIT'); ok(res,detail.rows[0]);
  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
 }
-async function criar(req,res) {
- // Dados de solicitante, responsável e prazo são definidos pelo backend autenticado.
- const body=req.body || {};
- const titulo=text(body.titulo,'Titulo',200), descricao=text(body.descricao,'Descricao',10000), laboratorio=text(body.laboratorio,'Laboratorio',150);
- const departmentId=id(body.departmentId);
- const categoria=body.categoria == null ? null : text(body.categoria,'Categoria',100);
- const prioridade=body.prioridade ?? 'MEDIA';
- if (!['ALTA','MEDIA','BAIXA'].includes(prioridade)) throw fail(400,'Prioridade invalida.');
- const nivelSla = body.nivelSla ?? {ALTA:'P2',MEDIA:'P3',BAIXA:'P4'}[prioridade];
- const sla = {P1:{prioridade:'ALTA',horas:4},P2:{prioridade:'ALTA',horas:8},P3:{prioridade:'MEDIA',horas:24},P4:{prioridade:'BAIXA',horas:72}};
- if (!Object.hasOwn(sla,nivelSla) || sla[nivelSla].prioridade !== prioridade) throw fail(400,'SLA incompatível com a prioridade.');
- const client=await pool.connect();
- try {
-  await client.query('BEGIN');
-  const department=await client.query('SELECT id FROM departments WHERE id=$1 AND ativo=TRUE FOR SHARE',[departmentId]);
-  if(!department.rowCount) throw fail(400,'Departamento invalido ou inativo.');
-  const result=await client.query("INSERT INTO tickets(titulo,descricao,laboratorio,categoria,prioridade,department_id,solicitante_id,nivel_sla,prazo_sla) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW()+($9 * INTERVAL '1 hour')) RETURNING id",[titulo,descricao,laboratorio,categoria,prioridade,departmentId,req.user.id,nivelSla,sla[nivelSla].horas]);
-  const detail=await client.query('SELECT '+fields+from+'WHERE t.id=$1',[result.rows[0].id]);
-  await client.query('COMMIT'); ok(res,detail.rows[0],201);
- }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+async function criar(req, res) {
+    // Dados de solicitante, responsável e prazo são definidos pelo backend autenticado.
+    const body = req.body || {};
+    const titulo = text(body.titulo, 'Titulo', 200);
+    const descricao = text(body.descricao, 'Descricao', 10000);
+    const laboratorio = text(body.laboratorio, 'Laboratorio', 150);
+    const departmentId = id(body.departmentId);
+    const categoria = body.categoria == null ? null : text(body.categoria, 'Categoria', 100);
+    const prioridade = body.prioridade ?? 'MEDIA';
+
+    if (!['ALTA', 'MEDIA', 'BAIXA'].includes(prioridade)) {
+        throw fail(400, 'Prioridade invalida.');
+    }
+
+    const nivelSla = body.nivelSla ?? { ALTA: 'P2', MEDIA: 'P3', BAIXA: 'P4' }[prioridade];
+    const sla = {
+        P1: { prioridade: 'ALTA', horas: 4 },
+        P2: { prioridade: 'ALTA', horas: 8 },
+        P3: { prioridade: 'MEDIA', horas: 24 },
+        P4: { prioridade: 'BAIXA', horas: 72 },
+    };
+
+    if (!Object.hasOwn(sla, nivelSla) || sla[nivelSla].prioridade !== prioridade) {
+        throw fail(400, 'SLA incompativel com a prioridade.');
+    }
+
+    const clientRequestId = body.clientRequestId ?? null;
+    const formatoUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (clientRequestId !== null &&
+        (typeof clientRequestId !== 'string' || !formatoUuid.test(clientRequestId))) {
+        throw fail(400, 'Identificador do chamado invalido.');
+    }
+
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        // Se essa chave já foi usada por este solicitante, devolve o chamado existente.
+        if (clientRequestId) {
+            const existente = await client.query(
+                'SELECT id FROM tickets WHERE solicitante_id=$1 AND client_request_id=$2',
+                [req.user.id, clientRequestId]
+            );
+
+            if (existente.rowCount) {
+                const detail = await client.query(
+                    'SELECT ' + fields + from + 'WHERE t.id=$1',
+                    [existente.rows[0].id]
+                );
+                await client.query('COMMIT');
+                ok(res, detail.rows[0]);
+                return;
+            }
+        }
+
+        const department = await client.query(
+            'SELECT id FROM departments WHERE id=$1 AND ativo=TRUE FOR SHARE',
+            [departmentId]
+        );
+
+        if (!department.rowCount) {
+            throw fail(400, 'Departamento invalido ou inativo.');
+        }
+
+        const result = await client.query(
+            `INSERT INTO tickets
+                (titulo, descricao, laboratorio, categoria, prioridade, department_id,
+                 solicitante_id, nivel_sla, prazo_sla, client_request_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+                     NOW() + ($9 * INTERVAL '1 hour'), $10)
+             ON CONFLICT (solicitante_id, client_request_id) DO NOTHING
+             RETURNING id`,
+            [
+                titulo,
+                descricao,
+                laboratorio,
+                categoria,
+                prioridade,
+                departmentId,
+                req.user.id,
+                nivelSla,
+                sla[nivelSla].horas,
+                clientRequestId,
+            ]
+        );
+
+        // Outra tentativa pode ter chegado ao mesmo tempo. Nesse caso, busca a primeira.
+        let ticketId = result.rows[0]?.id;
+
+        if (!ticketId && clientRequestId) {
+            const existente = await client.query(
+                'SELECT id FROM tickets WHERE solicitante_id=$1 AND client_request_id=$2',
+                [req.user.id, clientRequestId]
+            );
+            ticketId = existente.rows[0]?.id;
+        }
+
+        if (!ticketId) {
+            throw new Error('Nao foi possivel confirmar a criacao do chamado.');
+        }
+
+        const detail = await client.query(
+            'SELECT ' + fields + from + 'WHERE t.id=$1',
+            [ticketId]
+        );
+
+        await client.query('COMMIT');
+        ok(res, detail.rows[0], result.rowCount ? 201 : 200);
+    } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+    } finally {
+        client.release();
+    }
 }
 async function classificar(req,res){
  const ticketId=id(req.params.id),departmentId=id(req.body?.departmentId),client=await pool.connect();
