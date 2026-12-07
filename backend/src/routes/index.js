@@ -15,5 +15,6 @@ if (demo.isDemoMode()) {
  router.use('/departments', require('./departmentsRoutes'));
  router.get('/auth/me', exigirUsuario, (req,res) => require('../utils/http').ok(res,req.user));
  router.use('/tickets', exigirUsuario, require('./ticketsRoutes'));
+ router.use(require('./ocrRoutes'));
 }
 module.exports = router;
