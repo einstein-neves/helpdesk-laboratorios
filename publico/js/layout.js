@@ -15,9 +15,9 @@
         { id: 'abertura', href: 'abertura.html', rotulo: 'Abrir chamado', icone: '<path d="M8 3v10M3 8h10"/>' },
         { id: 'atendimentos', href: 'atendimentos.html', rotulo: 'Atendimentos', icone: '<path d="M2 4h12M2 8h12M2 12h8"/>' },
         { id: 'dashboard', href: 'dashboard.html', rotulo: 'Dashboard', icone: '<rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/><rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/>' },
-        { id: 'usuarios', href: 'usuarios.html', rotulo: 'Usuários', perfil: 'ADMIN', icone: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.6c.6-2.5 2.7-4 5.2-4s4.6 1.5 5.2 4"/>' },
+        { id: 'usuarios', href: 'usuarios.html', rotulo: 'Usuários', perfil: 'SUPER_ADMIN', icone: '<circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.6c.6-2.5 2.7-4 5.2-4s4.6 1.5 5.2 4"/>' },
     ];
-    const PERFIS = { SOLICITANTE: 'Solicitante', ATENDENTE: 'Atendente', TECNICO: 'Técnico', ADMIN: 'Administrador' };
+    const PERFIS = { PROFESSOR: 'Professor', GESTOR: 'Gestor', TECNICO: 'Técnico', SUPER_ADMIN: 'Super administrador' };
 
     let barra;
 

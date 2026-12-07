@@ -14,7 +14,7 @@ describe("Testes da alteração de status e transações", () => {
             async query(sql, parametros) {
                 consultas.push({ sql, parametros });
 
-                if (sql.includes("SELECT id, status")) {
+                if (sql.includes("FROM tickets t")) {
                     return {
                         rowCount: 1,
                         rows: [{ id: 1, status: "ABERTO" }]
@@ -45,7 +45,7 @@ describe("Testes da alteração de status e transações", () => {
         try {
             const resultado = await alterarStatus(
                 1,
-                { id: 3, perfil: "ADMIN" },
+                { id: 3, perfil: "SUPER_ADMIN" },
                 "EM_ATENDIMENTO",
                 "Atendimento iniciado"
             );
@@ -68,7 +68,7 @@ describe("Testes da alteração de status e transações", () => {
             async query(sql) {
                 consultas.push(sql);
 
-                if (sql.includes("SELECT id, status")) {
+                if (sql.includes("FROM tickets t")) {
                     return { rowCount: 0, rows: [] };
                 }
 
@@ -84,7 +84,7 @@ describe("Testes da alteração de status e transações", () => {
 
         try {
             await assert.rejects(
-                alterarStatus(999, { id: 3, perfil: "ADMIN" }, "EM_ATENDIMENTO"),
+                alterarStatus(999, { id: 3, perfil: "SUPER_ADMIN" }, "EM_ATENDIMENTO"),
                 erro => erro.statusCode === 404
             );
 
@@ -102,7 +102,7 @@ describe("Testes da alteração de status e transações", () => {
             async query(sql) {
                 consultas.push(sql);
 
-                if (sql.includes("SELECT id, status")) {
+                if (sql.includes("FROM tickets t")) {
                     return {
                         rowCount: 1,
                         rows: [{ id: 1, status: "ABERTO" }]
@@ -119,7 +119,7 @@ describe("Testes da alteração de status e transações", () => {
 
         try {
             await assert.rejects(
-                alterarStatus(1, { id: 3, perfil: "ADMIN" }, "FECHADO"),
+                alterarStatus(1, { id: 3, perfil: "SUPER_ADMIN" }, "FECHADO"),
                 erro => erro.statusCode === 409
             );
 
@@ -138,7 +138,7 @@ describe("Testes da alteração de status e transações", () => {
             async query(sql) {
                 consultas.push(sql);
 
-                if (sql.includes("SELECT id, status")) {
+                if (sql.includes("FROM tickets t")) {
                     return {
                         rowCount: 1,
                         rows: [{ id: 1, status: "ABERTO" }]
@@ -170,7 +170,7 @@ describe("Testes da alteração de status e transações", () => {
 
         try {
             await assert.rejects(
-                alterarStatus(1, { id: 3, perfil: "ADMIN" }, "EM_ATENDIMENTO"),
+                alterarStatus(1, { id: 3, perfil: "SUPER_ADMIN" }, "EM_ATENDIMENTO"),
                 /Falha simulada ao registrar histórico/
             );
 
@@ -191,7 +191,7 @@ describe("Testes da alteração de status e transações", () => {
             async query(sql, parametros) {
                 consultas.push({ sql, parametros });
 
-                if (sql.includes("SELECT id, status")) {
+                if (sql.includes("FROM tickets t")) {
                     return {
                         rowCount: 1,
                         rows: [{ id: 1, status: "EM_ATENDIMENTO" }]
@@ -210,7 +210,7 @@ describe("Testes da alteração de status e transações", () => {
 
         try {
             await assert.rejects(
-                alterarStatus(1, { id: 3, perfil: "ADMIN" }, "RESOLVIDO", null),
+                alterarStatus(1, { id: 3, perfil: "SUPER_ADMIN" }, "RESOLVIDO", null),
                 erro => erro.statusCode === 400
                     && erro.message === "A solução aplicada é obrigatória para resolver o chamado."
             );
@@ -231,7 +231,7 @@ describe("Testes da alteração de status e transações", () => {
             async query(sql, parametros) {
                 consultas.push({ sql, parametros });
 
-                if (sql.includes("SELECT id, status")) {
+                if (sql.includes("FROM tickets t")) {
                     return {
                         rowCount: 1,
                         rows: [{ id: 1, status: "EM_ATENDIMENTO" }]
@@ -248,7 +248,7 @@ describe("Testes da alteração de status e transações", () => {
 
         try {
             await assert.rejects(
-                alterarStatus(1, { id: 3, perfil: "ADMIN" }, "RESOLVIDO", "   "),
+                alterarStatus(1, { id: 3, perfil: "SUPER_ADMIN" }, "RESOLVIDO", "   "),
                 erro => erro.statusCode === 400
             );
 
@@ -267,7 +267,7 @@ describe("Testes da alteração de status e transações", () => {
             async query(sql, parametros) {
                 consultas.push({ sql, parametros });
 
-                if (sql.includes("SELECT id, status")) {
+                if (sql.includes("FROM tickets t")) {
                     return {
                         rowCount: 1,
                         rows: [{ id: 1, status: "EM_ATENDIMENTO" }]
@@ -298,7 +298,7 @@ describe("Testes da alteração de status e transações", () => {
 
             const resultado = await alterarStatus(
                 1,
-                { id: 3, perfil: "ADMIN" },
+                { id: 3, perfil: "SUPER_ADMIN" },
                 "RESOLVIDO",
                 solucao
             );

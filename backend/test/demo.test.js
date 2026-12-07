@@ -51,12 +51,34 @@ test('demo permite abrir, atribuir, transicionar e consultar histórico', async 
   body: JSON.stringify({ email: process.env.DEMO_EMAIL, senha: process.env.DEMO_PASSWORD })
  });
  const token = (await login.json()).data.session.access_token;
+ const departmentResponse = await request('/departments', token, {
+  method: 'POST', body: JSON.stringify({ nome: 'Departamento de teste' })
+ });
+ assert.equal(departmentResponse.status, 201);
+ const department = (await departmentResponse.json()).data;
+ await request('/departments/'+department.id,token,{method:'PATCH',body:JSON.stringify({ativo:false})});
+ const inactiveClassification=await request('/tickets/1042/department',token,{method:'PATCH',body:JSON.stringify({departmentId:department.id})});
+ assert.equal(inactiveClassification.status,400);
+ await request('/departments/'+department.id,token,{method:'PATCH',body:JSON.stringify({ativo:true})});
+ const otherDepartmentResponse=await request('/departments',token,{method:'POST',body:JSON.stringify({nome:'Outro departamento de teste'})});
+ const otherDepartment=(await otherDepartmentResponse.json()).data;
+ const mismatch=await request('/tickets/1030/department',token,{method:'PATCH',body:JSON.stringify({departmentId:otherDepartment.id})});
+ assert.equal(mismatch.status,409);
+ const association = await request('/departments/' + department.id + '/technicians/2', token, { method: 'PUT' });
+ assert.equal(association.status, 201);
+ const assignedClassification=await request('/tickets/1030/department',token,{method:'PATCH',body:JSON.stringify({departmentId:department.id})});
+ assert.equal(assignedClassification.status,200);
+ const legacyClassification=await request('/tickets/1042/department',token,{method:'PATCH',body:JSON.stringify({departmentId:department.id})});
+ assert.equal(legacyClassification.status,200);
+ const repeatedClassification=await request('/tickets/1042/department',token,{method:'PATCH',body:JSON.stringify({departmentId:department.id})});
+ assert.equal(repeatedClassification.status,409);
  const opened = await request('/tickets', token, {
   method: 'POST',
   body: JSON.stringify({
    titulo: 'Chamado de teste local',
    descricao: 'Verificar o fluxo completo de demonstração.',
    laboratorio: 'Laboratório de teste',
+   departmentId: department.id,
    categoria: 'Rede',
    prioridade: 'MEDIA',
    nivelSla: 'P3'
@@ -65,6 +87,7 @@ test('demo permite abrir, atribuir, transicionar e consultar histórico', async 
  assert.equal(opened.status, 201);
  const ticket = (await opened.json()).data;
  assert.equal(ticket.status, 'ABERTO');
+ assert.equal(ticket.departmentId, department.id);
 
  const invalidTransition = await request('/tickets/' + ticket.id + '/status', token, {
   method: 'PATCH',
@@ -72,12 +95,18 @@ test('demo permite abrir, atribuir, transicionar e consultar histórico', async 
  });
  assert.equal(invalidTransition.status, 409);
 
- const assignment = await request('/tickets/' + ticket.id + '/assign', token, {
+ await request('/departments/'+department.id,token,{method:'PATCH',body:JSON.stringify({ativo:false})});
+ const assignment = await request('/tickets/' + ticket.id + '/assign', token, {method:'PATCH',body:JSON.stringify({ tecnicoId: 2 })});
+ await request('/departments/'+department.id,token,{method:'PATCH',body:JSON.stringify({ativo:true})});
+ const actualAssignment = await request('/tickets/' + ticket.id + '/assign', token, {
   method: 'PATCH',
   body: JSON.stringify({ tecnicoId: 2 })
  });
- assert.equal(assignment.status, 200);
- assert.equal((await assignment.json()).data.status, 'EM_ATENDIMENTO');
+ assert.equal(assignment.status, 409);
+ assert.equal(actualAssignment.status, 200);
+ assert.equal((await actualAssignment.json()).data.status, 'EM_ATENDIMENTO');
+ assert.equal((await request('/users/2',token,{method:'PATCH',body:JSON.stringify({ativo:false})})).status,409);
+ assert.equal((await request('/users/2',token,{method:'PATCH',body:JSON.stringify({perfil:'PROFESSOR'})})).status,409);
 
  for (const status of ['PENDENTE', 'EM_ATENDIMENTO', 'RESOLVIDO', 'FECHADO']) {
   const response = await request('/tickets/' + ticket.id + '/status', token, {

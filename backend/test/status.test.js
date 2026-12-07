@@ -6,7 +6,10 @@ let calls=[];
 pool.connect=async()=>({
  query:async(sql,params)=>{
   calls.push({sql,params});
-  if(sql.includes('FOR UPDATE')) return {rowCount:1,rows:[{id:9,status:'EM_ATENDIMENTO',tecnico_id:2,solicitante_id:1}]};
+  if(sql.includes('FOR UPDATE')) return {rowCount:1,rows:[{id:9,status:'EM_ATENDIMENTO',tecnico_id:2,solicitante_id:1,department_id:7,tecnico_no_departamento:true}]};
+  if(sql.includes('FOR SHARE')&&sql.includes('FROM tickets')) return {rowCount:1,rows:[{id:9,status:'RESOLVIDO',tecnico_id:2,solicitante_id:1,department_id:null,tecnico_no_departamento:false}]};
+  if(sql.includes('FROM ticket_history')) return {rows:[{id:1}]};
+  if(sql.includes('FROM user_departments')) return {rowCount:1,rows:[{user_id:2}]};
   if(sql.includes('UPDATE tickets')) return {rows:[{id:9,status:'RESOLVIDO'}]};
   return {rows:[]};
  },release:()=>{calls.push({sql:'RELEASE'});}
@@ -22,7 +25,7 @@ test('historico consulta os campos necessarios para autorizar o solicitante', as
   }
   return {rows:[{id:1}]};
  };
- try {assert.deepEqual(await service.consultarHistorico(9,{id:1,perfil:'SOLICITANTE'}),[{id:1}]);}
+ try {assert.deepEqual(await service.consultarHistorico(9,{id:1,perfil:'PROFESSOR'}),[{id:1}]);}
  finally {pool.query=original;}
 });
 test('alteracao alheia faz rollback sem gravar status ou historico',async()=>{

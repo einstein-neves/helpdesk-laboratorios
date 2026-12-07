@@ -9,7 +9,7 @@ const app = require('../app');
 const { url, key } = getSupabaseConfig({ admin: true });
 const publicConfig = getSupabaseConfig();
 const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-const authIds = [], userIds = [], ticketIds = [];
+const authIds = [], userIds = [], ticketIds = [], departmentIds = [];
 const run = randomUUID();
 let server;
 
@@ -29,7 +29,7 @@ let server;
   assert.equal(config.status, 200);
   assert.deepEqual(Object.keys(config.body.data).sort(), ['publishableKey','url']);
   const accounts = [];
-  for (const perfil of ['SOLICITANTE','SOLICITANTE','TECNICO','ATENDENTE','ADMIN']) {
+  for (const perfil of ['PROFESSOR','PROFESSOR','TECNICO','GESTOR','SUPER_ADMIN']) {
    const email = 'hd-' + run + '-' + accounts.length + '@example.com';
    const password = randomBytes(24).toString('base64url');
    const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
@@ -39,24 +39,32 @@ let server;
    const login = await client.auth.signInWithPassword({ email, password });
    assert.equal(login.error, null);
    const token = login.data.session.access_token;
-   const profile = await request('/users/me', token, 'POST', { nome: 'Teste integração ' + perfil, perfil: 'ADMIN' });
+   const profile = await request('/users/me', token, 'POST', { nome: 'Teste integração ' + perfil, perfil: 'SUPER_ADMIN' });
    assert.equal(profile.status, 201);
    userIds.push(profile.body.data.id);
-   assert.equal(profile.body.data.perfil, 'SOLICITANTE');
+   assert.equal(profile.body.data.perfil, 'PROFESSOR');
    await pool.query('UPDATE users SET perfil=$1 WHERE id=$2', [perfil, profile.body.data.id]);
    accounts.push({ token, id: profile.body.data.id, client, refreshToken: login.data.session.refresh_token });
   }
   console.log('OK: login real e cadastro sem escalada de perfil.');
   const [solicitante, outro, tecnico, atendente, administrador] = accounts;
+  const departmentResponse = await request('/departments', administrador.token, 'POST', { nome: 'Integração ' + run });
+  assert.equal(departmentResponse.status, 201);
+  const department = departmentResponse.body.data;
+  departmentIds.push(department.id);
+  assert.equal((await request('/departments/' + department.id + '/technicians/' + tecnico.id, administrador.token, 'PUT')).status, 201);
+  assert.equal((await request('/users/technicians?departmentId=' + department.id, atendente.token)).body.data[0].id, tecnico.id);
   const create = await request('/tickets', solicitante.token, 'POST', {
    titulo: 'Integração temporária ' + run, descricao: 'Registro temporário removido ao final.', laboratorio: 'Teste',
-   categoria: 'Software', prioridade: 'ALTA', nivelSla: 'P1', solicitanteId: outro.id,
+   categoria: 'Software', prioridade: 'ALTA', nivelSla: 'P1', departmentId: department.id, solicitanteId: outro.id,
    prazoSla: '2000-01-01T00:00:00Z'
   });
   if (create.body.data?.id) ticketIds.push(create.body.data.id);
   assert.equal(create.status, 201);
   const ticket = create.body.data;
   assert.equal(ticket.solicitanteId, solicitante.id);
+  assert.equal(ticket.departmentId, department.id);
+  assert.equal(ticket.departmentName, department.nome);
   assert.equal(Math.round((new Date(ticket.prazoSla) - new Date(ticket.dataAbertura)) / 3600000), 4);
   assert.equal((await request('/tickets/' + ticket.id, outro.token)).status, 404);
   assert.equal((await request('/tickets/' + ticket.id + '/history', outro.token)).status, 404);
@@ -77,8 +85,8 @@ let server;
   console.log('OK: atribuição, transição e histórico transacionais.');
   assert.equal((await request('/users/' + outro.id, administrador.token, 'PATCH', { ativo: false })).status, 200);
   assert.equal((await request('/tickets', outro.token)).status, 403);
-  assert.equal((await request('/users/' + administrador.id, administrador.token, 'PATCH', { perfil: 'SOLICITANTE' })).status, 409);
-  assert.equal((await request('/users/' + tecnico.id, administrador.token, 'PATCH', { perfil: 'SOLICITANTE' })).status, 200);
+  assert.equal((await request('/users/' + administrador.id, administrador.token, 'PATCH', { perfil: 'PROFESSOR' })).status, 409);
+  assert.equal((await request('/users/' + tecnico.id, administrador.token, 'PATCH', { perfil: 'PROFESSOR' })).status, 200);
   assert.equal((await request('/tickets/' + ticket.id + '/status', tecnico.token, 'PATCH', { status: 'FECHADO' })).status, 403);
   console.log('OK: administração, desativação e mudança de perfil com token já emitido.');
   const refreshed = await solicitante.client.auth.refreshSession({ refresh_token: solicitante.refreshToken });
@@ -99,6 +107,8 @@ let server;
   try {
    await pool.query('DELETE FROM ticket_history WHERE chamado_id=ANY($1::int[])', [ticketIds]);
    await pool.query('DELETE FROM tickets WHERE id=ANY($1::int[])', [ticketIds]);
+   await pool.query('DELETE FROM user_departments WHERE department_id=ANY($1::int[])', [departmentIds]);
+   await pool.query('DELETE FROM departments WHERE id=ANY($1::int[])', [departmentIds]);
    await pool.query('DELETE FROM users WHERE id=ANY($1::int[])', [userIds]);
    for (const id of authIds) {
     const result = await admin.auth.admin.deleteUser(id);
