@@ -7,7 +7,7 @@ const demoUser = getUser();
 const departments = [
     { id: 1, nome: 'Departamento de demonstração', ativo: true },
 ];
-const userDepartments = new Set();
+const userDepartments = new Set(['2:1']);
 const technicians = [{
  id: 2,
  nome: 'Técnico de demonstração',
@@ -18,6 +18,7 @@ const technicians = [{
 const tickets = [];
 const histories = new Map();
 const statusOperations = new Map();
+const ticketOperations = new Map();
 let nextTicketId = 1100;
 
 const sla = {
@@ -234,17 +235,40 @@ router.get('/tickets/:id', (req, res) => ok(res, withDepartment(findTicket(req.p
 router.patch('/tickets/:id/department', (req,res) => {
  if(demoUser.perfil!=='SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
  const ticket=findTicket(req.params.id);
- if(ticket.departmentId!==null) throw fail(409,'Chamado ja possui departamento.');
  const departmentId=id(req.body?.departmentId);
+ const clientOperationId=req.body?.clientOperationId;
+ const formatoUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ if(clientOperationId!=null&&(typeof clientOperationId!=='string'||!formatoUuid.test(clientOperationId)))throw fail(400,'Identificador da operação inválido.');
+ const operationKey=clientOperationId?demoUser.id+':'+clientOperationId:null;
+ if(operationKey){
+  const previous=ticketOperations.get(operationKey);
+  if(previous){
+   if(previous.ticketId!==String(ticket.id)||previous.tipo!=='CLASSIFICAR_CHAMADO'||previous.departmentId!==String(departmentId))throw fail(409,'Identificador da operação já utilizado.');
+   return ok(res,withDepartment(ticket));
+  }
+ }
+ if(ticket.departmentId!==null) throw fail(409,'Chamado ja possui departamento.');
  const department=departments.find(item=>item.id===departmentId&&item.ativo);
  if(!department) throw fail(400,'Departamento invalido ou inativo.');
  if(ticket.tecnicoId!==null&&!userDepartments.has(ticket.tecnicoId+':'+departmentId)) throw fail(409,'O tecnico atualmente atribuido nao pertence ao departamento escolhido. Associe-o ao departamento ou trate a atribuicao antes de classificar.');
  ticket.departmentId=department.id;ticket.departmentName=department.nome;ticket.dataAtualizacao=new Date().toISOString();
+ if(operationKey)ticketOperations.set(operationKey,{ticketId:String(ticket.id),tipo:'CLASSIFICAR_CHAMADO',departmentId:String(departmentId)});
  ok(res,withDepartment(ticket));
 });
 router.patch('/tickets/:id/assign', (req, res) => {
  const ticket = findTicket(req.params.id);
  const technicianId = id(req.body?.tecnicoId);
+ const clientOperationId=req.body?.clientOperationId;
+ const formatoUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ if(clientOperationId!=null&&(typeof clientOperationId!=='string'||!formatoUuid.test(clientOperationId)))throw fail(400,'Identificador da operação inválido.');
+ const operationKey=clientOperationId?demoUser.id+':'+clientOperationId:null;
+ if(operationKey){
+  const previous=ticketOperations.get(operationKey);
+  if(previous){
+   if(previous.ticketId!==String(ticket.id)||previous.tipo!=='ATRIBUIR_TECNICO'||previous.tecnicoId!==String(technicianId))throw fail(409,'Identificador da operação já utilizado.');
+   return ok(res,withDepartment(ticket));
+  }
+ }
  const department=departments.find(item=>item.id===ticket.departmentId&&item.ativo);
  if(!department) throw fail(409,'O departamento do chamado esta inativo; nao e possivel atribuir um tecnico.');
  const technician = technicians.find(item => item.id === technicianId && item.ativo && userDepartments.has(item.id+':'+ticket.departmentId));
@@ -257,6 +281,7 @@ router.patch('/tickets/:id/assign', (req, res) => {
  ticket.status = 'EM_ATENDIMENTO';
  ticket.dataAtualizacao = new Date().toISOString();
  addHistory(ticket, 'ABERTO', 'EM_ATENDIMENTO', 'Chamado atribuído a ' + technician.nome + '.');
+ if(operationKey)ticketOperations.set(operationKey,{ticketId:String(ticket.id),tipo:'ATRIBUIR_TECNICO',tecnicoId:String(technicianId)});
  ok(res, withDepartment(ticket));
 });
 router.patch('/tickets/:id/status', (req, res) => {

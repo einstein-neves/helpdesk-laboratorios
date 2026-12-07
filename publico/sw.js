@@ -1,4 +1,4 @@
-const CACHE_NAME = 'helpdesk-static-v3';
+const CACHE_NAME = 'helpdesk-static-v4';
 
 const SHELL_FILES = [
     '/manifest.webmanifest',

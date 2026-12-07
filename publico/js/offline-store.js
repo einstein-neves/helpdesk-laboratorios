@@ -2,10 +2,11 @@
     'use strict';
 
     const DB_NAME = 'helpdesk-offline';
-    const DB_VERSION = 2;
+    const DB_VERSION = 3;
     const CHAMADOS = 'chamados';
     const FILA = 'fila';
     const DEPARTAMENTOS = 'departamentos';
+    const TECNICOS = 'tecnicos';
 
     function abrirBanco() {
         return new Promise((resolve, reject) => {
@@ -26,6 +27,11 @@
 
                 if (!banco.objectStoreNames.contains(DEPARTAMENTOS)) {
                     banco.createObjectStore(DEPARTAMENTOS, { keyPath: 'id' });
+                }
+
+                if (!banco.objectStoreNames.contains(TECNICOS)) {
+                    const store = banco.createObjectStore(TECNICOS, { keyPath: 'chave' });
+                    store.createIndex('departmentId', 'departmentId', { unique: false });
                 }
             };
 
@@ -93,6 +99,23 @@
     return transacionar(DEPARTAMENTOS, 'readonly', (store) => store.getAll());
 }
 
+async function guardarTecnicos(departmentId, tecnicos) {
+    await transacionar(TECNICOS, 'readwrite', (store) => {
+        tecnicos.forEach((tecnico) => store.put({
+            chave: `${departmentId}:${tecnico.id}`,
+            departmentId: String(departmentId),
+            tecnico,
+        }));
+    });
+}
+
+async function listarTecnicos(departmentId) {
+    const registros = await transacionar(TECNICOS, 'readonly', (store) =>
+        store.index('departmentId').getAll(String(departmentId))
+    );
+    return registros.map((registro) => registro.tecnico);
+}
+
 async function atualizarChamado(usuarioId, chamadoId, alteracoes) {
     const chave = `${usuarioId}:${chamadoId}`;
 
@@ -146,6 +169,8 @@ async function atualizarChamado(usuarioId, chamadoId, alteracoes) {
     listarChamados,
     guardarDepartamentos,
     listarDepartamentos,
+    guardarTecnicos,
+    listarTecnicos,
     atualizarChamado,
     enfileirar,
     listarFila,

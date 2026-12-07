@@ -9,6 +9,37 @@ const fields = `t.id,t.titulo,t.descricao,t.laboratorio,t.categoria,t.prioridade
  t.data_abertura AS "dataAbertura",t.data_atualizacao AS "dataAtualizacao",
  t.nivel_sla AS "nivelSla",t.prazo_sla AS "prazoSla"`;
 const from = ' FROM tickets t JOIN users s ON s.id=t.solicitante_id LEFT JOIN users u ON u.id=t.tecnico_id LEFT JOIN departments d ON d.id=t.department_id ';
+const formatoUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function validarOperacaoId(valor) {
+ if (valor == null) return null;
+ if (typeof valor !== 'string' || !formatoUuid.test(valor)) throw fail(400,'Identificador da operação inválido.');
+ return valor;
+}
+
+async function operacaoJaAplicada(client, req, { operationId, tipo, ticketId, departmentId = null, tecnicoId = null }) {
+ if (!operationId) return false;
+ const result = await client.query(
+  'SELECT chamado_id,tipo,department_id,tecnico_id FROM ticket_client_operations WHERE usuario_id=$1 AND client_operation_id=$2 FOR SHARE',
+  [req.user.id, operationId]
+ );
+ if (!result.rowCount) return false;
+ const anterior = result.rows[0];
+ if (String(anterior.chamado_id) !== String(ticketId) || anterior.tipo !== tipo ||
+     (anterior.department_id == null ? null : String(anterior.department_id)) !== (departmentId == null ? null : String(departmentId)) ||
+     (anterior.tecnico_id == null ? null : String(anterior.tecnico_id)) !== (tecnicoId == null ? null : String(tecnicoId))) {
+  throw fail(409,'Identificador da operação já utilizado.');
+ }
+ return true;
+}
+
+async function guardarOperacao(client, req, { operationId, tipo, ticketId, departmentId = null, tecnicoId = null }) {
+ if (!operationId) return;
+ await client.query(
+  'INSERT INTO ticket_client_operations(usuario_id,client_operation_id,chamado_id,tipo,department_id,tecnico_id) VALUES($1,$2,$3,$4,$5,$6)',
+  [req.user.id, operationId, ticketId, tipo, departmentId, tecnicoId]
+ );
+}
 async function listar(req,res) {
  const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
  if (!Number.isSafeInteger(offset) || offset<0) throw fail(400,'Offset invalido.');
@@ -168,10 +199,16 @@ async function criar(req, res) {
 }
 async function classificar(req,res){
  const ticketId=id(req.params.id),departmentId=id(req.body?.departmentId),client=await pool.connect();
+ const clientOperationId=validarOperacaoId(req.body?.clientOperationId);
  try{
   await client.query('BEGIN');
   const ticket=await client.query('SELECT id,department_id,tecnico_id FROM tickets WHERE id=$1 FOR UPDATE',[ticketId]);
   if(!ticket.rowCount)throw fail(404,'Chamado nao encontrado.');
+  if(await operacaoJaAplicada(client,req,{operationId:clientOperationId,tipo:'CLASSIFICAR_CHAMADO',ticketId,departmentId})){
+   await client.query('COMMIT');
+   ok(res,(await pool.query('SELECT '+fields+from+'WHERE t.id=$1',[ticketId])).rows[0]);
+   return;
+  }
   if(ticket.rows[0].department_id!==null)throw fail(409,'Chamado ja possui departamento.');
   const department=await client.query('SELECT id FROM departments WHERE id=$1 AND ativo=TRUE FOR SHARE',[departmentId]);
   if(!department.rowCount)throw fail(400,'Departamento invalido ou inativo.');
@@ -180,6 +217,7 @@ async function classificar(req,res){
    if(!technicianLink.rowCount)throw fail(409,'O tecnico atualmente atribuido nao pertence ao departamento escolhido. Associe-o ao departamento ou trate a atribuicao antes de classificar.');
   }
   await client.query('UPDATE tickets SET department_id=$1,data_atualizacao=NOW() WHERE id=$2',[departmentId,ticketId]);
+  await guardarOperacao(client,req,{operationId:clientOperationId,tipo:'CLASSIFICAR_CHAMADO',ticketId,departmentId});
   await client.query('COMMIT');
  }catch(error){try{await client.query('ROLLBACK');}catch(rollbackError){console.error('Falha no rollback da classificacao:',rollbackError.code||rollbackError.name);}throw error;}finally{client.release();}
  ok(res,(await pool.query('SELECT '+fields+from+'WHERE t.id=$1',[ticketId])).rows[0]);
@@ -187,6 +225,7 @@ async function classificar(req,res){
 async function atribuir(req,res) {
  const ticketId=id(req.params.id);
 const tecnicoId = id(req.body?.tecnicoId);
+const clientOperationId=validarOperacaoId(req.body?.clientOperationId);
  // O bloqueio transacional impede que dois técnicos assumam o mesmo chamado.
  const client=await pool.connect();
  try {
@@ -194,6 +233,11 @@ const tecnicoId = id(req.body?.tecnicoId);
   const result=await client.query('SELECT * FROM tickets WHERE id=$1 FOR UPDATE',[ticketId]);
   if (!result.rowCount) throw fail(404,'Chamado nao encontrado.');
   const ticket=result.rows[0];
+  if(await operacaoJaAplicada(client,req,{operationId:clientOperationId,tipo:'ATRIBUIR_TECNICO',ticketId,tecnicoId})){
+   await client.query('COMMIT');
+   ok(res,(await pool.query('SELECT '+fields+from+'WHERE t.id=$1',[ticketId])).rows[0]);
+   return;
+  }
   if (ticket.status!=='ABERTO' || ticket.tecnico_id!==null) throw fail(409,'Chamado nao disponivel para atribuicao.');
   if (!ticket.department_id) throw fail(409,'Chamado antigo sem departamento; classifique o chamado antes de atribuir um tecnico.');
   const department=await client.query('SELECT id FROM departments WHERE id=$1 AND ativo=TRUE FOR SHARE',[ticket.department_id]);
@@ -206,6 +250,7 @@ const tecnicoId = id(req.body?.tecnicoId);
   if (!tecnico.rowCount) throw fail(400,'Tecnico invalido, desativado ou sem vinculo com o departamento do chamado.');
   await client.query("UPDATE tickets SET tecnico_id=$1,status='EM_ATENDIMENTO',data_atualizacao=NOW() WHERE id=$2",[tecnicoId,ticketId]);
   await client.query("INSERT INTO ticket_history(chamado_id,usuario_id,status_anterior,status_novo,observacao) VALUES($1,$2,'ABERTO','EM_ATENDIMENTO',$3)",[ticketId,req.user.id,'Atribuido ao tecnico '+tecnicoId]);
+  await guardarOperacao(client,req,{operationId:clientOperationId,tipo:'ATRIBUIR_TECNICO',ticketId,tecnicoId});
   await client.query('COMMIT');
  } catch(e) {await client.query('ROLLBACK');throw e;} finally {client.release();}
  ok(res,(await pool.query('SELECT '+fields+from+'WHERE t.id=$1',[ticketId])).rows[0]);

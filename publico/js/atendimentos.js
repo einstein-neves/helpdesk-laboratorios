@@ -295,8 +295,11 @@
         document.querySelector('#classificarChamado').addEventListener('click', async (event) => {
             const button=event.currentTarget; button.disabled=true;
             try {
-                await ChamadosService.classificarChamado(estado.chamadoSelecionadoId, Number(document.querySelector('#departamentoDestino').value));
-                await carregarChamados(); await abrirDetalhes(estado.chamadoSelecionadoId); mostrarToast('Chamado classificado.','sucesso');
+                const resultado = await ChamadosService.classificarChamado(estado.chamadoSelecionadoId, Number(document.querySelector('#departamentoDestino').value));
+                await carregarChamados(); await abrirDetalhes(estado.chamadoSelecionadoId);
+                mostrarToast(resultado?.pendenteOffline
+                    ? 'Classificação salva neste dispositivo. Será enviada quando a conexão voltar.'
+                    : 'Chamado classificado.', 'sucesso');
             } catch(error) { mostrarToast(error.message,'erro'); }
             finally { button.disabled=false; }
         });
@@ -432,13 +435,15 @@
         const button = event.currentTarget;
         button.disabled = true;
         try {
-            await ChamadosService.atribuirChamado(
+            const resultado = await ChamadosService.atribuirChamado(
                 estado.chamadoSelecionadoId,
                 Number(document.querySelector('#tecnicoDestino').value)
             );
             await carregarChamados();
             await abrirDetalhes(estado.chamadoSelecionadoId);
-            mostrarToast('Técnico atribuído.', 'sucesso');
+            mostrarToast(resultado?.pendenteOffline
+                ? 'Atribuição salva neste dispositivo. Será enviada quando a conexão voltar.'
+                : 'Técnico atribuído.', 'sucesso');
         } catch (error) {
             mostrarToast(error.message, 'erro');
         } finally {

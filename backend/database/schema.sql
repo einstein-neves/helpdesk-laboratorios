@@ -55,6 +55,18 @@ CREATE TABLE public.ticket_history (
  data_alteracao TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
  client_operation_id UUID
 );
+CREATE TABLE public.ticket_client_operations (
+ usuario_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
+ client_operation_id UUID NOT NULL,
+ chamado_id INTEGER NOT NULL REFERENCES public.tickets(id) ON DELETE RESTRICT,
+ tipo VARCHAR(30) NOT NULL CHECK (tipo IN ('ATRIBUIR_TECNICO','CLASSIFICAR_CHAMADO')),
+ department_id INTEGER REFERENCES public.departments(id) ON DELETE RESTRICT,
+ tecnico_id INTEGER REFERENCES public.users(id) ON DELETE RESTRICT,
+ criado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY (usuario_id, client_operation_id),
+ CHECK ((tipo = 'ATRIBUIR_TECNICO' AND tecnico_id IS NOT NULL AND department_id IS NULL)
+     OR (tipo = 'CLASSIFICAR_CHAMADO' AND department_id IS NOT NULL AND tecnico_id IS NULL))
+);
 CREATE INDEX tickets_solicitante_idx ON public.tickets(solicitante_id);
 CREATE INDEX tickets_tecnico_idx ON public.tickets(tecnico_id);
 CREATE INDEX tickets_department_idx ON public.tickets(department_id);
@@ -72,6 +84,7 @@ ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_departments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ticket_history ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history FROM anon, authenticated;
+ALTER TABLE public.ticket_client_operations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations FROM anon, authenticated;
 REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq FROM anon, authenticated;
 COMMIT;
