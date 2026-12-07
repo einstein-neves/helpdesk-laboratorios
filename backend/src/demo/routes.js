@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { ok, fail, id, text } = require('../utils/http');
 const { PERFIS } = require('../config/permissions');
 const { getUser } = require('./config');
+const pushService = require('../services/pushService');
 
 const demoUser = getUser();
 const departments = [
@@ -19,6 +20,7 @@ const tickets = [];
 const histories = new Map();
 const statusOperations = new Map();
 const ticketOperations = new Map();
+const pushSubscriptions = new Map();
 let nextTicketId = 1100;
 
 const sla = {
@@ -121,6 +123,17 @@ router.get('/users/technicians', (req, res) => {
  ok(res,result.map(({id,nome})=>({id,nome})));
 });
 router.get('/departments', (req,res) => ok(res,departments.filter(item=>item.ativo).map(item=>({...item}))));
+router.post('/push/subscriptions', (req,res) => {
+ const value=req.body;
+ if(!value || typeof value.endpoint!=='string' || !/^https:\/\//i.test(value.endpoint) || typeof value.keys?.p256dh!=='string' || typeof value.keys?.auth!=='string') throw fail(400,'Inscrição de notificações inválida.');
+ pushSubscriptions.set(value.endpoint,value);
+ ok(res,{saved:true},201);
+});
+router.delete('/push/subscriptions', (req,res) => {
+ const endpoint=req.body?.endpoint;
+ if(typeof endpoint==='string') pushSubscriptions.delete(endpoint);
+ ok(res,{removed:true});
+});
 router.post('/departments', (req,res) => {
  if (demoUser.perfil !== 'SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
  const nome=text(req.body?.nome,'Nome do departamento',150);
@@ -229,6 +242,8 @@ router.post('/tickets', (req, res) => {
   prazoSla: new Date(now.getTime() + sla[nivelSla].horas * 60 * 60 * 1000).toISOString()
  };
  tickets.unshift(ticket);
+ if(nivelSla==='P1') pushService.sendToSubscriptions([...pushSubscriptions.values()],ticket)
+  .catch(error=>console.error('Falha ao enviar alerta P1:',error.code || error.name));
  ok(res, withDepartment(ticket), 201);
 });
 router.get('/tickets/:id', (req, res) => ok(res, withDepartment(findTicket(req.params.id))));

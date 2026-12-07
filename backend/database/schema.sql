@@ -67,10 +67,19 @@ CREATE TABLE public.ticket_client_operations (
  CHECK ((tipo = 'ATRIBUIR_TECNICO' AND tecnico_id IS NOT NULL AND department_id IS NULL)
      OR (tipo = 'CLASSIFICAR_CHAMADO' AND department_id IS NOT NULL AND tecnico_id IS NULL))
 );
+CREATE TABLE public.push_subscriptions (
+ id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ user_id INTEGER NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+ endpoint TEXT NOT NULL UNIQUE,
+ p256dh TEXT NOT NULL,
+ auth TEXT NOT NULL,
+ criado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX tickets_solicitante_idx ON public.tickets(solicitante_id);
 CREATE INDEX tickets_tecnico_idx ON public.tickets(tecnico_id);
 CREATE INDEX tickets_department_idx ON public.tickets(department_id);
 CREATE INDEX user_departments_department_idx ON public.user_departments(department_id,user_id);
+CREATE INDEX push_subscriptions_user_idx ON public.push_subscriptions(user_id);
 CREATE INDEX tickets_fila_idx ON public.tickets(status, data_abertura);
 CREATE INDEX history_chamado_data_idx ON public.ticket_history(chamado_id, data_alteracao DESC);
 CREATE INDEX history_usuario_idx ON public.ticket_history(usuario_id);
@@ -85,6 +94,8 @@ ALTER TABLE public.user_departments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ticket_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ticket_client_operations ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations FROM anon, authenticated;
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations, public.push_subscriptions FROM anon, authenticated;
 REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq FROM anon, authenticated;
+REVOKE ALL ON SEQUENCE public.push_subscriptions_id_seq FROM anon, authenticated;
 COMMIT;

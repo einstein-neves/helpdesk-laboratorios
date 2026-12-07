@@ -189,6 +189,10 @@ async function criar(req, res) {
         );
 
         await client.query('COMMIT');
+        if (result.rowCount && nivelSla === 'P1') {
+            require('../services/pushService').notifyP1Ticket(ticketId)
+                .catch(error => console.error('Falha ao enviar alerta P1:', error.code || error.name));
+        }
         ok(res, detail.rows[0], result.rowCount ? 201 : 200);
     } catch (error) {
         await client.query('ROLLBACK');

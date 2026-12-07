@@ -311,6 +311,7 @@
     async function iniciar() {
         const tecnico = await window.ChamadosService.iniciar();
         HelpDeskAuth.navigation(tecnico);
+        window.HelpDeskPushNotifications?.iniciar(tecnico);
         if (tecnico.perfil === 'PROFESSOR') {
             estado.fila = 'todos';
             elementos.abas.forEach(aba => {

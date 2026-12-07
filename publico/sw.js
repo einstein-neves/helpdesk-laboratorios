@@ -1,4 +1,4 @@
-const CACHE_NAME = 'helpdesk-static-v4';
+const CACHE_NAME = 'helpdesk-static-v6';
 
 const SHELL_FILES = [
     '/manifest.webmanifest',
@@ -23,6 +23,7 @@ const SHELL_FILES = [
     '/js/offline-store.js',
     '/js/auth.bundle.js',
     '/js/chamados-service.js',
+    '/js/push-notifications.js',
     '/js/layout.js',
     '/js/login.js',
     '/js/usuarios.js',
@@ -53,6 +54,27 @@ self.addEventListener('activate', (event) => {
             ))
             .then(() => self.clients.claim())
     );
+});
+
+self.addEventListener('push', (event) => {
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+    event.waitUntil(self.registration.showNotification(data.title || 'Alerta Help Desk', {
+        body: data.body || 'Um chamado P1 precisa de atenção.',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag: data.ticketId ? `helpdesk-p1-${data.ticketId}` : 'helpdesk-p1',
+        data: { url: data.url || '/atendimentos.html' }
+    }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const target = new URL(event.notification.data?.url || '/atendimentos.html', self.location.origin).href;
+    event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        const existing = clients.find((client) => client.url === target);
+        return existing ? existing.focus() : self.clients.openWindow(target);
+    }));
 });
 
 self.addEventListener('fetch', (event) => {
