@@ -27,6 +27,7 @@ const FILTROS = [
 
 const estado = {
   todos: [],          // todos os chamados (dashboard e contadores)
+  contagens: null,
   rota: 'dashboard',
   filtro: 'ativos',
   busca: '',
@@ -125,7 +126,9 @@ function aplicarRota() {
 // =========================================================================
 async function recarregar() {
   try {
-    estado.todos = ordenarFila(await api.listar() ?? []);
+    const [chamados, contagens] = await Promise.all([api.listar(), api.contagens?.()]);
+    estado.todos = ordenarFila(chamados ?? []);
+    estado.contagens = contagens ?? null;
     renderTudo();
   } catch (e) {
     aviso(mensagemErro(e), 'erro');
@@ -155,7 +158,10 @@ function renderContadores() {
 // =========================================================================
 function renderDashboard() {
   const lista = estado.todos;
-  const r = resumo(lista);
+  const resumoLocal = resumo(lista);
+  const porStatus = estado.contagens?.porStatus ?? resumoLocal.porStatus;
+  const r = { ...resumoLocal, porStatus,
+    ativos: porStatus.ABERTO + porStatus.EM_ATENDIMENTO + porStatus.PENDENTE };
   const risco = emRisco(lista);
   const emAtencao = risco.length - r.slaVencidos.length;
   const pct = cumprimentoSla(lista);
@@ -194,7 +200,7 @@ function renderDashboard() {
   graficoVolume(volumeDiario(lista, 7));
   graficoNivel(r.porNivel, r.ativos);
   tabelaRisco(risco);
-  barrasLabs(porLaboratorio(lista));
+  barrasLabs(estado.contagens?.porDepartamento ?? porLaboratorio(lista));
 }
 
 // ---------- colunas agrupadas: abertos x resolvidos por dia ----------
@@ -312,8 +318,7 @@ function barrasLabs(itens) {
   }
   const max = Math.max(...itens.map((i) => i.total));
   $('#graf-labs').innerHTML = itens.map((i) => `
-    <div class="hbarra">
-      <span title="${esc(i.laboratorio)}">${esc(i.laboratorio.replace('Laboratório', 'Lab'))}</span>
+    <div class="hbarra">      <span title="${esc(i.departmentName ?? i.laboratorio ?? 'Sem departamento')}">${esc(i.departmentName ?? i.laboratorio ?? 'Sem departamento')}</span>
       <svg class="hbarra-trilho" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
         <rect width="100" height="8" rx="4"/>
         <rect width="${(i.total / max) * 100}" height="8" rx="4"/>

@@ -84,12 +84,14 @@ export function slaVencido(c, agora = new Date()) {
   return agora.getTime() > prazo(c).getTime();
 }
 
-// RF3 / CA4 — nível primeiro (P1 antes de P4), depois o mais antigo primeiro
+// RF3 / CA4 — menor prazo SLA primeiro, depois nível e antiguidade
 export function ordenarFila(lista) {
   return [...lista].sort((a, b) => {
+    const prazoDiferenca = prazo(a) - prazo(b);
+    if (prazoDiferenca !== 0) return prazoDiferenca;
     const p = NIVEIS.indexOf(nivel(a)) - NIVEIS.indexOf(nivel(b));
     if (p !== 0) return p;
-    return new Date(a.dataAbertura) - new Date(b.dataAbertura);
+    return new Date(a.dataAbertura) - new Date(b.dataAbertura) || Number(a.id) - Number(b.id);
   });
 }
 

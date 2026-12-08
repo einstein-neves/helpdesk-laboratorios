@@ -10,7 +10,7 @@ CREATE TABLE public.departments (
 CREATE UNIQUE INDEX departments_nome_unique ON public.departments (lower(nome));
 CREATE TABLE public.users (
  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
- auth_user_id UUID NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE RESTRICT,
+ auth_user_id UUID NOT NULL,
  nome VARCHAR(150) NOT NULL CHECK (length(trim(nome)) > 0),
  email VARCHAR(254) NOT NULL CHECK (email = lower(trim(email))),
  perfil VARCHAR(20) NOT NULL DEFAULT 'PROFESSOR'
@@ -19,6 +19,14 @@ CREATE TABLE public.users (
  criado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+-- Mantém a referência de identidade no Supabase, quando o schema auth existir.
+DO $$ BEGIN
+ IF to_regclass('auth.users') IS NOT NULL THEN
+  ALTER TABLE public.users ADD CONSTRAINT users_auth_user_id_fkey
+   FOREIGN KEY (auth_user_id) REFERENCES auth.users(id) ON DELETE RESTRICT;
+ END IF;
+END $$;
+CREATE UNIQUE INDEX users_auth_user_id_unique ON public.users(auth_user_id);
 CREATE UNIQUE INDEX users_email_unique ON public.users (lower(email));
 -- Senhas sao gerenciadas exclusivamente pelo Supabase Auth.
 CREATE TABLE public.user_departments (
@@ -81,6 +89,8 @@ CREATE INDEX tickets_department_idx ON public.tickets(department_id);
 CREATE INDEX user_departments_department_idx ON public.user_departments(department_id,user_id);
 CREATE INDEX push_subscriptions_user_idx ON public.push_subscriptions(user_id);
 CREATE INDEX tickets_fila_idx ON public.tickets(status, data_abertura);
+CREATE INDEX tickets_prazo_sla_idx ON public.tickets(prazo_sla, id);
+CREATE INDEX tickets_status_idx ON public.tickets(status);
 CREATE INDEX history_chamado_data_idx ON public.ticket_history(chamado_id, data_alteracao DESC);
 CREATE INDEX history_usuario_idx ON public.ticket_history(usuario_id);
 CREATE UNIQUE INDEX tickets_solicitante_client_request_unique
@@ -95,7 +105,14 @@ ALTER TABLE public.tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ticket_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ticket_client_operations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations, public.push_subscriptions FROM anon, authenticated;
-REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq FROM anon, authenticated;
-REVOKE ALL ON SEQUENCE public.push_subscriptions_id_seq FROM anon, authenticated;
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+  REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations, public.push_subscriptions FROM anon;
+  REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq, public.push_subscriptions_id_seq FROM anon;
+ END IF;
+ IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+  REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations, public.push_subscriptions FROM authenticated;
+  REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq, public.push_subscriptions_id_seq FROM authenticated;
+ END IF;
+END $$;
 COMMIT;

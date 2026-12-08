@@ -38,6 +38,7 @@ export function criarClienteHttp(baseUrl, { fetch: fetchFn = globalThis.fetch, h
       const qs = status ? `?status=${encodeURIComponent(status)}` : '';
       return requisicao('GET', `/tickets${qs}`);
     },
+    contagens() { return requisicao('GET', '/tickets/counts'); },
     buscar(id) {
       return requisicao('GET', `/tickets/${id}`);
     },
@@ -79,6 +80,7 @@ export function criarClienteAutenticado(auth = globalThis.HelpDeskAuth) {
       }
     },
     buscar: (id) => requisicao(`/tickets/${id}`),
+    contagens: () => requisicao('/tickets/counts'),
     criar: (dados) => requisicao('/tickets', json('POST', dados)),
     mudarStatus(id, status, observacao) {
       const corpo = observacao === undefined ? { status } : { status, observacao };
