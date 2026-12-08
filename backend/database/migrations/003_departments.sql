@@ -22,5 +22,15 @@ CREATE INDEX IF NOT EXISTS tickets_department_idx ON public.tickets(department_i
 
 ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_departments ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.departments, public.user_departments FROM anon, authenticated;
-REVOKE ALL ON SEQUENCE public.departments_id_seq FROM anon, authenticated;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        EXECUTE 'REVOKE ALL ON public.departments, public.user_departments FROM anon';
+        EXECUTE 'REVOKE ALL ON SEQUENCE public.departments_id_seq FROM anon';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        EXECUTE 'REVOKE ALL ON public.departments, public.user_departments FROM authenticated';
+        EXECUTE 'REVOKE ALL ON SEQUENCE public.departments_id_seq FROM authenticated';
+    END IF;
+END $$;
