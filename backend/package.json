@@ -13,6 +13,7 @@
     "predev": "npm run build:client",
     "db:migrate": "node src/scripts/migrate.js",
     "admin:bootstrap": "node src/scripts/bootstrapAdmin.js",
+    "push:keys": "node src/scripts/generateVapidKeys.js",
     "test:integration": "node src/scripts/verifyIntegration.js"
   },
   "keywords": [],
@@ -30,7 +31,8 @@
     "multer": "^2.5.0",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

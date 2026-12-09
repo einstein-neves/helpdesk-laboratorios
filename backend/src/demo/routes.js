@@ -2,10 +2,13 @@ const router = require('express').Router();
 const { ok, fail, id, text } = require('../utils/http');
 const { PERFIS } = require('../config/permissions');
 const { getUser } = require('./config');
+const pushService = require('../services/pushService');
 
 const demoUser = getUser();
-const departments = [];
-const userDepartments = new Set();
+const departments = [
+    { id: 1, nome: 'Departamento de demonstração', ativo: true },
+];
+const userDepartments = new Set(['2:1']);
 const technicians = [{
  id: 2,
  nome: 'Técnico de demonstração',
@@ -15,6 +18,9 @@ const technicians = [{
 }];
 const tickets = [];
 const histories = new Map();
+const statusOperations = new Map();
+const ticketOperations = new Map();
+const pushSubscriptions = new Map();
 let nextTicketId = 1100;
 
 const sla = {
@@ -117,6 +123,17 @@ router.get('/users/technicians', (req, res) => {
  ok(res,result.map(({id,nome})=>({id,nome})));
 });
 router.get('/departments', (req,res) => ok(res,departments.filter(item=>item.ativo).map(item=>({...item}))));
+router.post('/push/subscriptions', (req,res) => {
+ const value=req.body;
+ if(!value || typeof value.endpoint!=='string' || !/^https:\/\//i.test(value.endpoint) || typeof value.keys?.p256dh!=='string' || typeof value.keys?.auth!=='string') throw fail(400,'Inscrição de notificações inválida.');
+ pushSubscriptions.set(value.endpoint,value);
+ ok(res,{saved:true},201);
+});
+router.delete('/push/subscriptions', (req,res) => {
+ const endpoint=req.body?.endpoint;
+ if(typeof endpoint==='string') pushSubscriptions.delete(endpoint);
+ ok(res,{removed:true});
+});
 router.post('/departments', (req,res) => {
  if (demoUser.perfil !== 'SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
  const nome=text(req.body?.nome,'Nome do departamento',150);
@@ -225,23 +242,48 @@ router.post('/tickets', (req, res) => {
   prazoSla: new Date(now.getTime() + sla[nivelSla].horas * 60 * 60 * 1000).toISOString()
  };
  tickets.unshift(ticket);
+ if(nivelSla==='P1') pushService.sendToSubscriptions([...pushSubscriptions.values()],ticket)
+  .catch(error=>console.error('Falha ao enviar alerta P1:',error.code || error.name));
  ok(res, withDepartment(ticket), 201);
 });
 router.get('/tickets/:id', (req, res) => ok(res, withDepartment(findTicket(req.params.id))));
 router.patch('/tickets/:id/department', (req,res) => {
  if(demoUser.perfil!=='SUPER_ADMIN') throw fail(403,'Sem permissao para esta operacao.');
  const ticket=findTicket(req.params.id);
- if(ticket.departmentId!==null) throw fail(409,'Chamado ja possui departamento.');
  const departmentId=id(req.body?.departmentId);
+ const clientOperationId=req.body?.clientOperationId;
+ const formatoUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ if(clientOperationId!=null&&(typeof clientOperationId!=='string'||!formatoUuid.test(clientOperationId)))throw fail(400,'Identificador da operação inválido.');
+ const operationKey=clientOperationId?demoUser.id+':'+clientOperationId:null;
+ if(operationKey){
+  const previous=ticketOperations.get(operationKey);
+  if(previous){
+   if(previous.ticketId!==String(ticket.id)||previous.tipo!=='CLASSIFICAR_CHAMADO'||previous.departmentId!==String(departmentId))throw fail(409,'Identificador da operação já utilizado.');
+   return ok(res,withDepartment(ticket));
+  }
+ }
+ if(ticket.departmentId!==null) throw fail(409,'Chamado ja possui departamento.');
  const department=departments.find(item=>item.id===departmentId&&item.ativo);
  if(!department) throw fail(400,'Departamento invalido ou inativo.');
  if(ticket.tecnicoId!==null&&!userDepartments.has(ticket.tecnicoId+':'+departmentId)) throw fail(409,'O tecnico atualmente atribuido nao pertence ao departamento escolhido. Associe-o ao departamento ou trate a atribuicao antes de classificar.');
  ticket.departmentId=department.id;ticket.departmentName=department.nome;ticket.dataAtualizacao=new Date().toISOString();
+ if(operationKey)ticketOperations.set(operationKey,{ticketId:String(ticket.id),tipo:'CLASSIFICAR_CHAMADO',departmentId:String(departmentId)});
  ok(res,withDepartment(ticket));
 });
 router.patch('/tickets/:id/assign', (req, res) => {
  const ticket = findTicket(req.params.id);
  const technicianId = id(req.body?.tecnicoId);
+ const clientOperationId=req.body?.clientOperationId;
+ const formatoUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ if(clientOperationId!=null&&(typeof clientOperationId!=='string'||!formatoUuid.test(clientOperationId)))throw fail(400,'Identificador da operação inválido.');
+ const operationKey=clientOperationId?demoUser.id+':'+clientOperationId:null;
+ if(operationKey){
+  const previous=ticketOperations.get(operationKey);
+  if(previous){
+   if(previous.ticketId!==String(ticket.id)||previous.tipo!=='ATRIBUIR_TECNICO'||previous.tecnicoId!==String(technicianId))throw fail(409,'Identificador da operação já utilizado.');
+   return ok(res,withDepartment(ticket));
+  }
+ }
  const department=departments.find(item=>item.id===ticket.departmentId&&item.ativo);
  if(!department) throw fail(409,'O departamento do chamado esta inativo; nao e possivel atribuir um tecnico.');
  const technician = technicians.find(item => item.id === technicianId && item.ativo && userDepartments.has(item.id+':'+ticket.departmentId));
@@ -254,27 +296,82 @@ router.patch('/tickets/:id/assign', (req, res) => {
  ticket.status = 'EM_ATENDIMENTO';
  ticket.dataAtualizacao = new Date().toISOString();
  addHistory(ticket, 'ABERTO', 'EM_ATENDIMENTO', 'Chamado atribuído a ' + technician.nome + '.');
+ if(operationKey)ticketOperations.set(operationKey,{ticketId:String(ticket.id),tipo:'ATRIBUIR_TECNICO',tecnicoId:String(technicianId)});
  ok(res, withDepartment(ticket));
 });
 router.patch('/tickets/:id/status', (req, res) => {
- const ticket = findTicket(req.params.id);
- const status = req.body?.status;
- const observation = req.body?.observacao;
- if (typeof status !== 'string' || !status.trim()) throw fail(400, 'O novo status é obrigatório.');
- if (observation !== undefined && observation !== null &&
-     (typeof observation !== 'string' || observation.length > 2000)) {
-  throw fail(400, 'A observação deve ser um texto de até 2000 caracteres.');
- }
- const next = status.trim();
- if (!Object.hasOwn(transitions, next)) throw fail(400, 'Status inválido.');
- if (!transitions[ticket.status].includes(next)) {
-  throw fail(409, `Não é permitido alterar o status de ${ticket.status} para ${next}.`);
- }
- const previous = ticket.status;
- ticket.status = next;
- ticket.dataAtualizacao = new Date().toISOString();
- addHistory(ticket, previous, next, observation?.trim() || null);
- ok(res, { id: ticket.id, status: ticket.status, dataAtualizacao: ticket.dataAtualizacao });
+    const ticket = findTicket(req.params.id);
+    const status = req.body?.status;
+    const observation = req.body?.observacao;
+    const clientOperationId = req.body?.clientOperationId;
+
+    if (typeof status !== 'string' || !status.trim()) {
+        throw fail(400, 'O novo status é obrigatório.');
+    }
+
+    if (observation !== undefined && observation !== null &&
+        (typeof observation !== 'string' || observation.length > 2000)) {
+        throw fail(400, 'A observação deve ser um texto de até 2000 caracteres.');
+    }
+
+    const next = status.trim();
+    if (!Object.hasOwn(transitions, next)) {
+        throw fail(400, 'Status inválido.');
+    }
+
+    const formatoUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (clientOperationId != null &&
+        (typeof clientOperationId !== 'string' || !formatoUuid.test(clientOperationId))) {
+        throw fail(400, 'Identificador da operação inválido.');
+    }
+
+    const observacaoNormalizada = observation?.trim() || null;
+    const operationKey = clientOperationId
+        ? demoUser.id + ':' + clientOperationId
+        : null;
+
+    if (operationKey) {
+        const anterior = statusOperations.get(operationKey);
+
+        if (anterior) {
+            const mesmaOperacao =
+                String(anterior.ticketId) === String(ticket.id) &&
+                anterior.status === next &&
+                anterior.observacao === observacaoNormalizada;
+
+            if (!mesmaOperacao) {
+                throw fail(409, 'Identificador da operação já utilizado.');
+            }
+
+            return ok(res, anterior.resultado);
+        }
+    }
+
+    if (!transitions[ticket.status].includes(next)) {
+        throw fail(409, `Não é permitido alterar o status de ${ticket.status} para ${next}.`);
+    }
+
+    const previous = ticket.status;
+    ticket.status = next;
+    ticket.dataAtualizacao = new Date().toISOString();
+    addHistory(ticket, previous, next, observacaoNormalizada);
+
+    const resultado = {
+        id: ticket.id,
+        status: ticket.status,
+        dataAtualizacao: ticket.dataAtualizacao,
+    };
+
+    if (operationKey) {
+        statusOperations.set(operationKey, {
+            ticketId: ticket.id,
+            status: next,
+            observacao: observacaoNormalizada,
+            resultado,
+        });
+    }
+
+    ok(res, resultado);
 });
 router.get('/tickets/:id/history', (req, res) => {
  const ticket = findTicket(req.params.id);

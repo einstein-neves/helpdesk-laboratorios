@@ -295,8 +295,11 @@
         document.querySelector('#classificarChamado').addEventListener('click', async (event) => {
             const button=event.currentTarget; button.disabled=true;
             try {
-                await ChamadosService.classificarChamado(estado.chamadoSelecionadoId, Number(document.querySelector('#departamentoDestino').value));
-                await carregarChamados(); await abrirDetalhes(estado.chamadoSelecionadoId); mostrarToast('Chamado classificado.','sucesso');
+                const resultado = await ChamadosService.classificarChamado(estado.chamadoSelecionadoId, Number(document.querySelector('#departamentoDestino').value));
+                await carregarChamados(); await abrirDetalhes(estado.chamadoSelecionadoId);
+                mostrarToast(resultado?.pendenteOffline
+                    ? 'Classificação salva neste dispositivo. Será enviada quando a conexão voltar.'
+                    : 'Chamado classificado.', 'sucesso');
             } catch(error) { mostrarToast(error.message,'erro'); }
             finally { button.disabled=false; }
         });
@@ -308,6 +311,7 @@
     async function iniciar() {
         const tecnico = await window.ChamadosService.iniciar();
         HelpDeskAuth.navigation(tecnico);
+        window.HelpDeskPushNotifications?.iniciar(tecnico);
         if (tecnico.perfil === 'PROFESSOR') {
             estado.fila = 'todos';
             elementos.abas.forEach(aba => {
@@ -400,17 +404,47 @@
     }
 
     document.querySelector('#salvarStatus').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+
+    try {
+        const resultado = await ChamadosService.atualizarStatus(
+            estado.chamadoSelecionadoId,
+            document.querySelector('#novoStatus').value,
+            document.querySelector('#observacaoStatus').value.trim()
+        );
+
+        await carregarChamados();
+        await abrirDetalhes(estado.chamadoSelecionadoId);
+
+        if (resultado?.pendenteOffline) {
+            mostrarToast(
+                'Status salvo neste dispositivo. Será enviado quando a conexão voltar.',
+                'sucesso'
+            );
+        } else {
+            mostrarToast('Status atualizado.', 'sucesso');
+        }
+    } catch (error) {
+        mostrarToast(error.message, 'erro');
+    } finally {
+        button.disabled = false;
+    }
+});
+
+    document.querySelector('#atribuirTecnico').addEventListener('click', async (event) => {
         const button = event.currentTarget;
         button.disabled = true;
         try {
-            await ChamadosService.atualizarStatus(
+            const resultado = await ChamadosService.atribuirChamado(
                 estado.chamadoSelecionadoId,
-                document.querySelector('#novoStatus').value,
-                document.querySelector('#observacaoStatus').value.trim()
+                Number(document.querySelector('#tecnicoDestino').value)
             );
             await carregarChamados();
             await abrirDetalhes(estado.chamadoSelecionadoId);
-            mostrarToast('Status atualizado.', 'sucesso');
+            mostrarToast(resultado?.pendenteOffline
+                ? 'Atribuição salva neste dispositivo. Será enviada quando a conexão voltar.'
+                : 'Técnico atribuído.', 'sucesso');
         } catch (error) {
             mostrarToast(error.message, 'erro');
         } finally {
@@ -418,23 +452,22 @@
         }
     });
 
-    document.querySelector('#atribuirTecnico').addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            await ChamadosService.atribuirChamado(
-                estado.chamadoSelecionadoId,
-                Number(document.querySelector('#tecnicoDestino').value)
-            );
-            await carregarChamados();
-            await abrirDetalhes(estado.chamadoSelecionadoId);
-            mostrarToast('Técnico atribuído.', 'sucesso');
-        } catch (error) {
-            mostrarToast(error.message, 'erro');
-        } finally {
-            button.disabled = false;
-        }
-    });
+window.addEventListener('helpdesk:offline-sync', async (event) => {
+    const total = event.detail?.sincronizados || 0;
+    if (!total) return;
+
+    await carregarChamados();
+
+    if (estado.chamadoSelecionadoId) {
+        await abrirDetalhes(estado.chamadoSelecionadoId);
+    }
+
+    const texto = total === 1
+        ? 'operação pendente foi sincronizada.'
+        : 'operações pendentes foram sincronizadas.';
+
+    mostrarToast(`${total} ${texto}`, 'sucesso');
+});
 
     iniciar().catch((error) => {
         elementos.estadoCarregando.hidden = true;

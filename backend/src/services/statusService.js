@@ -18,7 +18,7 @@ function podeTransicionar(statusAtual, statusNovo) {
 
 // Função responsável por alterar o status e registrar o histórico.
 
-async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null) {
+async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null, clientOperationId = null) {
     const conexao = await pool.connect();
     let transacaoIniciada = false;
 
@@ -43,6 +43,35 @@ async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null) 
         }
 
         const chamado = resultado.rows[0];
+        if (clientOperationId) {
+    const operacaoAnterior = await conexao.query(
+        `SELECT chamado_id, status_novo, observacao, data_alteracao
+         FROM ticket_history
+         WHERE usuario_id=$1 AND client_operation_id=$2`,
+        [usuario.id, clientOperationId]
+    );
+
+    if (operacaoAnterior.rowCount) {
+        const anterior = operacaoAnterior.rows[0];
+        const mesmaOperacao =
+            String(anterior.chamado_id) === String(chamadoId) &&
+            anterior.status_novo === statusNovo &&
+            (anterior.observacao ?? null) === (observacao ?? null);
+
+        if (!mesmaOperacao) {
+            throw fail(409, 'Identificador da operação já utilizado.');
+        }
+
+        await conexao.query('COMMIT');
+        transacaoIniciada = false;
+
+        return {
+            id: chamadoId,
+            status: anterior.status_novo,
+            dataAtualizacao: anterior.data_alteracao,
+        };
+    }
+}
         if (usuario?.perfil === 'TECNICO' && chamado.department_id != null) {
             const vinculo = await conexao.query(
                 `SELECT user_id FROM user_departments
@@ -82,9 +111,9 @@ async function alterarStatus(chamadoId, usuario, statusNovo, observacao = null) 
         // Registra a alteração no histórico.
         await conexao.query(
             `INSERT INTO ticket_history
-             (chamado_id, usuario_id, status_anterior, status_novo, observacao)
-             VALUES ($1, $2, $3, $4, $5)`,
-            [chamadoId, usuario.id, statusAnterior, statusNovo, observacao]
+             (chamado_id, usuario_id, status_anterior, status_novo, observacao, client_operation_id)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [chamadoId, usuario.id, statusAnterior, statusNovo, observacao, clientOperationId]
         );
 
         await conexao.query("COMMIT");

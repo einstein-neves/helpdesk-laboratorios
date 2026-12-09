@@ -25,7 +25,7 @@ after(async () => new Promise(resolve => server.close(resolve)));
 test('demo local publica somente o e-mail e exige a senha configurada', async () => {
  const config = await request('/config');
  assert.equal(config.status, 200);
- assert.deepEqual((await config.json()).data, { mode: 'demo', demoEmail: process.env.DEMO_EMAIL });
+assert.deepEqual((await config.json()).data, { mode: 'demo', demoEmail: process.env.DEMO_EMAIL, vapidPublicKey: process.env.VAPID_PUBLIC_KEY || '' }); // linha alterada para considerar a chave pública de  vapid . Einstein Neves 
 
  const rejected = await request('/login', null, {
   method: 'POST',

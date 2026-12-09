@@ -38,7 +38,7 @@ para o OCR) e o resumo em linguagem natural também vieram do SIGAC.
 | `backend/src/routes/ticketsRoutes.js` | Rotas `/api/tickets/:id/attachments`. |
 | `backend/src/routes/index.js` | Registra as rotas de OCR. |
 | `backend/src/demo/attachments.js` e `backend/src/demo/routes.js` | As mesmas rotas no modo demo (OCR real, arquivos em memória). |
-| `backend/database/migrations/004_ticket_attachments.sql` | Tabela `ticket_attachments` e índices. |
+| `backend/database/migrations/010_ticket_attachments.sql` | Tabela `ticket_attachments` e índices. |
 | `backend/database/schema.sql` | Mesma tabela, para instalações novas. |
 | `backend/.env.example` | Variáveis opcionais do OCR. |
 | `backend/test/ocr.test.js`, `backend/test/attachmentsApi.test.js` e `backend/test/helpers/arquivosOcr.js` | Testes, com PDFs e imagens gerados na hora (nenhum arquivo binário no repositório). |
@@ -172,7 +172,9 @@ O arquivo e o resultado do OCR ficam na mesma linha:
 A tabela tem RLS ligado e nenhuma permissão para `anon`/`authenticated`, igual
 às outras tabelas: todo acesso passa pelo Express.
 
-**Para a Alexcia (banco):** a migration é a `004_ticket_attachments.sql`. Vale
+**Para a Alexcia (banco):** a migration é a `010_ticket_attachments.sql`. O número
+010 evita colidir com as migrations 004 a 007 (modo offline e push, do Matheus)
+e com a 008 e a 009, que estão no branch `db`. Vale
 revisar juntos os nomes, os CHECKs e se o arquivo deve ficar no banco (`BYTEA`) ou
 ir para o Supabase Storage no futuro. Hoje fica no banco porque é mais simples e
 o limite é de 10 MB por arquivo e 10 arquivos por chamado.
@@ -224,7 +226,7 @@ curl.exe -X POST http://127.0.0.1:3000/api/tickets/1042/attachments -H "Authoriz
 
 ### Verificado num PostgreSQL de verdade
 
-Além dos testes com o banco simulado, a migration 004 e o SQL do controller
+Além dos testes com o banco simulado, a migration 010 e o SQL do controller
 foram executados num PostgreSQL em memória (PGlite). Funcionaram:
 
 - criar a tabela e os índices;
@@ -242,7 +244,7 @@ Ainda não foi testado no Supabase do projeto.
   mostrar `textoExtraido` e `dados.resumo`. Depois de criar o chamado, enviar o
   arquivo para `POST /api/tickets/:id/attachments`. O campo do formulário deve se
   chamar `arquivo`.
-- **Alexcia (banco):** revisar e aplicar a migration 004 (`npm run db:migrate
+- **Alexcia (banco):** revisar e aplicar a migration 010 (`npm run db:migrate
   --prefix backend`).
 - **Einstein (testes de aceitação):** se algum CA envolver anexos, os testes
   podem reaproveitar `test/helpers/arquivosOcr.js`, que gera PDFs e imagens de

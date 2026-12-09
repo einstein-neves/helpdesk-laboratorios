@@ -45,21 +45,50 @@ async function readJson(response) {
     try { return await response.json(); }
     catch { throw new Error('O servidor retornou uma resposta inválida.'); }
 }
+const CONFIG_STORAGE_KEY = 'helpdesk-public-config';
+
 const ready = (async () => {
-    const response = await fetch('/api/config', { cache: 'no-store' });
-    const body = await readJson(response);
-    if (!response.ok) throw new Error('Não foi possível carregar a autenticação.');
-    const client = body.data.mode === 'demo'
-        ? createDemoClient(body.data.demoEmail)
-        : createClient(body.data.url, body.data.publishableKey, {
-            auth: { storage: localStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+    let config;
+    let response;
+
+    try {
+        response = await fetch('/api/config', { cache: 'no-store' });
+    } catch (erroDeRede) {
+        const configSalva = localStorage.getItem(CONFIG_STORAGE_KEY);
+        if (!configSalva) throw erroDeRede;
+        config = JSON.parse(configSalva);
+    }
+
+    if (response) {
+        const body = await readJson(response);
+        if (!response.ok) {
+            throw new Error('Não foi possível carregar a autenticação.');
+        }
+
+        config = body.data;
+        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
+    }
+
+    const client = config.mode === 'demo'
+        ? createDemoClient(config.demoEmail)
+        : createClient(config.url, config.publishableKey, {
+            auth: {
+                storage: localStorage,
+                autoRefreshToken: true,
+                persistSession: true,
+                detectSessionInUrl: true
+            }
         });
+
     client.auth.onAuthStateChange((event) => {
         if (event === 'SIGNED_OUT') {
             profile = null;
-            if (!location.pathname.endsWith('/login.html')) location.replace('/login.html');
+            if (!location.pathname.endsWith('/login.html')) {
+                location.replace('/login.html');
+            }
         }
     });
+
     return client;
 })();
 // Evita rejeição não tratada antes de uma página aguardar a inicialização.
@@ -68,16 +97,24 @@ ready.catch(() => {});
 async function request(path, options = {}) {
     const client = await ready;
     const { data, error } = await client.auth.getSession();
+
     if (error || !data.session) {
         location.replace('/login.html');
         throw new Error('Entre na sua conta para continuar.');
     }
+
     const response = await fetch('/api' + path, {
         ...options,
-        headers: { ...options.headers, 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token },
+        headers: {
+            ...options.headers,
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + data.session.access_token
+        },
         cache: 'no-store'
     });
+
     const body = await readJson(response);
+
     if (!response.ok) {
         if (response.status === 401) {
             await client.auth.signOut({ scope: 'local' });
@@ -85,10 +122,51 @@ async function request(path, options = {}) {
         }
         throw new Error(body.message || 'Não foi possível concluir a operação.');
     }
+
     if (!body || body.success !== true || !('data' in body)) {
         throw new Error('O servidor retornou uma resposta inválida.');
     }
+
     return body.data;
+}
+
+async function requireUser() {
+    if (profile) return profile;
+
+    const client = await ready;
+    const { data, error } = await client.auth.getSession();
+
+    if (error || !data.session) {
+        location.replace('/login.html');
+        throw new Error('Entre na sua conta para continuar.');
+    }
+
+    const sessionUser = data.session.user;
+    const name = String(
+        sessionUser.user_metadata?.nome || sessionUser.email.split('@')[0]
+    ).trim().slice(0, 150) || 'Usuário';
+
+    const cacheKey = `helpdesk-user-profile:${sessionUser.id}`;
+
+    try {
+        profile = await request('/users/me', {
+            method: 'POST',
+            body: JSON.stringify({ nome: name })
+        });
+
+        localStorage.setItem(cacheKey, JSON.stringify(profile));
+        return profile;
+    } catch (error) {
+        const falhaDeRede = !navigator.onLine || error instanceof TypeError;
+        const perfilSalvo = localStorage.getItem(cacheKey);
+
+        if (falhaDeRede && perfilSalvo) {
+            profile = JSON.parse(perfilSalvo);
+            return profile;
+        }
+
+        throw error;
+    }
 }
 
 // Envia credenciais apenas às rotas públicas de cadastro e login.
@@ -108,19 +186,6 @@ async function authenticate(path, payload) {
     return body.data;
 }
 
-async function requireUser() {
-    if (profile) return profile;
-    const client = await ready;
-    const { data, error } = await client.auth.getSession();
-    if (error || !data.session) {
-        location.replace('/login.html');
-        throw new Error('Entre na sua conta para continuar.');
-    }
-    const name = String(data.session.user.user_metadata?.nome || data.session.user.email.split('@')[0]).trim().slice(0, 150) || 'Usuário';
-    profile = await request('/users/me', { method: 'POST', body: JSON.stringify({ nome: name }) });
-    return profile;
-}
-
 async function signOut() {
     const { error } = await (await ready).auth.signOut({ scope: 'local' });
     if (error) throw error;
@@ -132,3 +197,12 @@ function navigation(user) {
     window.HelpDeskLayout?.definirUsuario(user, { sair: signOut });
 }
 window.HelpDeskAuth = { ready, request, authenticate, requireUser, navigation };
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+            .catch((error) => {
+                console.error('Não foi possível ativar o modo offline:', error);
+            });
+    });
+}

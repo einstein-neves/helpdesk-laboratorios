@@ -1,6 +1,7 @@
 -- Anexos dos chamados (PDF/imagem) com o texto extraído pelo OCR e os dados
 -- identificados nele (tombamento/patrimônio, ordem de serviço, número de série).
 -- Responsável: Hilccer (backend de OCR). Revisar com Alexcia (banco de dados).
+-- Numerada 010 para vir depois da 004-007 (offline/push) e da 008-009 (branch db).
 CREATE TABLE IF NOT EXISTS public.ticket_attachments (
  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  chamado_id INTEGER NOT NULL REFERENCES public.tickets(id) ON DELETE RESTRICT,

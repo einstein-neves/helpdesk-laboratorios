@@ -52,8 +52,12 @@
         submit.disabled = true;
         try {
             const ticket = await ChamadosService.criarChamado(body);
-            message.textContent = 'Chamado #' + ticket.id + ' aberto! Prazo: '
-                + new Date(ticket.prazoSla).toLocaleString('pt-BR');
+            if (ticket.pendenteOffline) {
+    message.textContent = 'Chamado salvo neste dispositivo. Ele será enviado ao servidor quando a conexão voltar.';
+} else {
+    message.textContent = 'Chamado #' + ticket.id + ' aberto! Prazo: '
+        + new Date(ticket.prazoSla).toLocaleString('pt-BR');
+}
             message.className = 'ok';
             form.reset();
             document.querySelector('#solicitante').value = user.nome;
@@ -70,6 +74,19 @@
             submit.disabled = false;
         }
     });
+
+window.addEventListener('helpdesk:offline-sync', (event) => {
+    const quantidade = event.detail?.sincronizados || 0;
+    if (!quantidade) return;
+
+    const chamados = quantidade === 1 ? 'chamado foi sincronizado.' : 'chamados foram sincronizados.';
+    message.textContent = `${quantidade} ${chamados}`;
+    message.className = 'ok';
+
+    if (user) {
+        renderRecent().catch(() => {});
+    }
+});
 
     (async () => {
         try {

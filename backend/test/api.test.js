@@ -100,10 +100,12 @@ async function request(path,token='valid',options={}) {
  ...options,headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'}});
 }
 after(async()=>{global.fetch=realFetch;pool.connect=realConnect;await new Promise(r=>server.close(r));await pool.end();});
+
 test('config pública não expõe secret key e respostas bloqueiam scripts externos',async()=>{
  const response=await request('/config',null);
  assert.equal(response.status,200);
- assert.deepEqual(Object.keys((await response.json()).data).sort(),['publishableKey','url']);
+ assert.deepEqual(Object.keys((await response.json()).data).sort(),['publishableKey','url','vapidPublicKey']); // linha alterada para refletir as chaves públicas disponíveis Einstein
+ 
  assert.ok(response.headers.get('content-security-policy').includes("script-src 'self'"));
 });
 test('cadastro público encaminha os dados ao Supabase e responde JSON 201',async()=>{
