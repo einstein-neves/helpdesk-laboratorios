@@ -378,4 +378,7 @@ router.get('/tickets/:id/history', (req, res) => {
  ok(res, histories.get(ticket.id) || []);
 });
 
+// Anexos com OCR (Hilccer).
+router.use(require('./attachments')({ findTicket, usuario: demoUser }));
+
 module.exports = router;
