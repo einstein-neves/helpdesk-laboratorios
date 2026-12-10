@@ -38,3 +38,144 @@ Validação no terminal: Para confirmar que tudo seguiu íntegro após a altera�
 
 
 <                Resultado: 58/58 testes aprovados (0 falhas).                     >
+
+
+
+
+
+Alinhamento de Testes (`vapidPublicKey` em `/api/config`) 
+
+
+**Data:** 08/12/2026
+- **Autor:** Einstein
+- **Branch de correção:** `fix/teste-vapid-public-config`
+- **Comando de validação:** `npm test --prefix backend`
+
+
+Contexto e falhas encontradas
+Após rodar `npm test --prefix backend` com as alterações integradas no repositório, a suíte apontou **2 falhas de asserção** relacionadas à exposição de `vapidPublicKey` na configuração pública:
+
+`backend/test/api.test.js` (linha 103) — `config pública não expõe secret key e respostas bloqueiam scripts externos` (`80.5857ms`):
+
+  1 - **Erro (`ERR_ASSERTION` / `deepStrictEqual`):** o retorno trouxe `['publishableKey', 'url', 'vapidPublicKey']`, mas o teste esperava apenas `['publishableKey', 'url']`.
+
+2. `backend/test/demo.test.js` (linha 25) — `demo local publica somente o e-mail e exige a senha configurada` (`68.2352ms`):
+- **Erro (`ERR_ASSERTION` / `deepStrictEqual`):** o retorno trouxe `{ mode: 'demo', demoEmail: 'demo@localhost.test', vapidPublicKey: '' }`, mas o teste esperava `{ mode: 'demo', demoEmail: 'demo@localhost.test' }`.
+
+## 2. Correções aplicadas
+
+### `backend/test/demo.test.js`
+Substituído:
+```js
+assert.deepEqual((await config.json()).data, { mode: 'demo', demoEmail: process.env.DEMO_EMAIL });
+
+
+por > : assert.deepEqual((await config.json()).data, {
+  mode: 'demo',
+  demoEmail: process.env.DEMO_EMAIL,
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY || ''
+});
+
+
+backend/test/api.test.js
+Substituído: assert.deepEqual(Object.keys((await response.json()).data).sort(), ['publishableKey', 'url']); 
+
+por>: assert.deepEqual(Object.keys((await response.json()).data).sort(), ['publishableKey', 'url', 'vapidPublicKey']);
+
+Resultado após a correção
+Com os ajustes aplicados, a suíte voltou a passar integralmente (70/70 testes aprovados, 0 falhas). 
+
+
+----------------------10/12/2026------------------------ 
+
+**Data:** 08/12/2026
+- **Autor:** Einstein
+- **Modificação :** backend/test/demo.test.js
+
+
+ Sincronização com a PR #31 do Hillcer, o OCR 
+ Para sincronia no terminal: 
+  git checkout main  = checar o que está na main
+  git pull origin main  = fazer o pull do GitHub direto para a minha máquina 
+  npm test --prefix backend  = testes para ter certeza que tudo está alinhado e não ter incompatibilidade. 
+
+  O resultado do npm test foi 5 falhas:
+  test\ocr.test.js
+  test\demo.test.js
+  test\attachmentsApi.test.js
+  test\api.test.js
+
+  Logo, vou usar alguns comandos para identificar a causa e resolver:
+
+npm install --prefix backend  para importar e carregar alguns pacotes.
+node --test backend/test/ocr.test.js  node para analisar todo o Node.js e procurar por falhas dentro do OCR. Resultado: 13 testes, 13 passaram! 
+node --test backend/test/api.test.js então vou usar o node test para testar a API onde está o problema provavelmente.  
+  Bom, era só questão do npm install: a falta de dependência acusou os 5 erros. Como já foi instalado, agora todos os testes feitos com "node --test backend/test/ocr.test.js" e "node --test backend/test/api.test.js" foram aprovados. 
+
+  Para confirmar, darei um npm test --prefix backend e um type backend\package.json
+
+  npm test --prefix backend = 91 testes, 91 passaram, 4 suítes. 
+type backend\package.json = tudo aprovado. 
+
+Começando os 10% que falta do SLA! 
+Para ter certeza de que o SLA está funcionando, preciso colocar um comando no CMD:
+        
+        Select-String -Path backend\src\controllers\ticketOperationsController.js -Pattern "sla|Sla|prazo|Prazo|prioridade" -Context 2,3
+
+O que será avaliado: validação do cálculo do SLA na criação e confirmação de POST /api/tickets e no modo demo, para cobrir todos os cenários de prioridade alta, média e baixa, nível de SLA P1 a P4, e devem devolver nivelSla e prazoSla de forma consistente.
+
+        Comportamento nas transições: confirmação se a regra pausa/retorna de SLA ou se o SLA segue correndo conforme o modelo do banco.
+
+        Após o comando, ele me trouxe os resultados de confirmação: confirmo que o cálculo do SLA na criação já está pronto.  
+         O próximo passo é mapear onde os testes atuais cobrem: 
+                Select-String -Path backend\test\*.js,docs\*.md -Pattern "nivelSla|prazoSla|SLA|sla|P1|P2|P3|P4" -Context 1,2
+
+Com isso já sabemos o que está faltando! 
+Adicionar testes explícitos de SLA cobrindo:
+        Cálculo de prazoSla para P1 (4h), P2 (8h), P3 (24h) e P4 (72h) e prioridade padrão (MEDIA → P3).
+
+Rejeição com status 400 quando nivelSla é incompatível com a prioridade (ex.: prioridade: 'BAIXA' com nivelSla: 'P1').
+
+Preservação de prazoSla nas transições de status (PENDENTE, RESOLVIDO, FECHADO).
+Conferir se há diferença entre ticketOperationsController.js e demo/routes.js (por exemplo, cálculo de prazo e retorno de nivelSla / prazoSla na criação).
+
+Comando: 
+Select-String -Path backend\src\demo\routes.js -Pattern "sla|Sla|prazo|Prazo|prioridade" -Context 2,3
+
+Para cobrir o bloco de criação no backend e ver como os testes estão estruturados:
+ Todos os testes estão em routes.js alinhados com o controller.js.
+  A demo já faz tabelas SLA e validação, cálculos na criação de prazo somado com nível no servidor, grava nível e prazo no chamado criado também e calcula nos tickets iniciais.
+   O que falta ver nos testes demo.test.js e api.test.js: vou dar um comando no CMD para checar tudo e fechar o SLA.
+
+   Comando de teste: Get-Content backend\test\demo.test.js 
+   PS C:\Users\PC\Downloads\helpdesk-laboratorios> Get-Content backend\test\demo.test.js
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.NODE_ENV = 'development';
+process.env.DEMO_MODE = 'true';
+process.env.DEMO_EMAIL = 'demo@localhost.test';
+process.env.DEMO_PASSWORD = 'test-demo-password-long-enough'; 
+
+Ok. Caso de problema com login — por exemplo, errado — ele retorna 401 caso a senha esteja errada.
+Como passou em todos os testes, vou implementar a validação ou rejeição de cálculos e confirmações de prazo e nível.
+ Após a implementação, fiz mais testes com prefix:
+
+        npm test --prefix backend -> o resultado esperado é tudo aprovado.
+
+Resultado: 1 teste falhou por não ter técnico atribuído. Técnico ID: vou verificar e corrigir o ID. Quando o loop tentou mudar o status de pendente, o loop precisou que o técnico ID estivesse atribuído e ele não está!
+Com o comando:
+        Select-String -Path backend\test\demo.test.js -Pattern "assign|PENDENTE|prazoOriginal|patchRes" -Context 2,3
+
+ Olhando da linha 211 a 223, o problema causado foi que:
+- O teste chama o técnico sem checar o retorno e, como o técnico já estava com chamado ativo no teste anterior, é como se o técnico estivesse em dois chamados ativos ao mesmo tempo — aí veio o retorno de erro 409, então vamos corrigir.
+"test.js:211: await request('/tickets/' + chamado.id + '/assign', token, {"
+
+Após o teste prefix: 92/92 aprovados, 4 suítes.
+
+Para ter certeza do que foi modificado hoje:
+Comando no CMD: git status -> resultado:
+(use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+        modified:   backend/test/demo.test.js
+        modified:   docs/Einstein.md
