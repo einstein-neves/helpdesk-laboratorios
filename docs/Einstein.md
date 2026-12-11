@@ -190,3 +190,17 @@ Ajustes no dashboard, schema e migrations- #41
 git fetch origin = baixa todas as braches do git huib 
 git checkout -b db origin/db =cria uma branche local chamada DB 
 git merge main =pega as atualizaçoes da minha main e do de alexia e procura por conflitos 
+
+com  os dois comando dado apareceu um erro ddevido um ajuste feito localmente  tive q subir o arquivo caso nao suba o git bloquea e troca de brach para nao perde a aedição mas enfim 
+ 
+
+ o erro  : PS C:\Users\PC\Downloads\helpdesk-laboratorios> git checkout -b db origin/db
+error: Your local changes to the following files would be overwritten by checkout:
+        docs/Einstein.md
+Please commit your changes or stash them before you switch branches.
+Aborting
+
+
+  e como resolver : git add docs\Einstein.md
+git commit -m "docs: atualiza registro tecnico"
+git push origin main
