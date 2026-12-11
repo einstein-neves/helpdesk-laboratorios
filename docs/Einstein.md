@@ -179,3 +179,14 @@ Comando no CMD: git status -> resultado:
   (use "git restore <file>..." to discard changes in working directory)
         modified:   backend/test/demo.test.js
         modified:   docs/Einstein.md
+
+
+Modificação da pull de Alexcia 
+Ajustes no dashboard, schema e migrations- #41
+#41
+ problemas  : Existem cnoflitos  tenho q corrigir e verificar o funcionamento do sistema  cujo ainda penso em um nome mehor q helpe desk  enfim o q sera feito  , como temos  a suites com 92 testes  na minha maquina o jeito mais segurop q encontrei  efaze o teminal em vez de usar  o edito do hithub , poemos usar o nopm test e mandar pro github 
+ os comando q ireio fazer  sera o git feact , checkout e um merge . 
+ 
+git fetch origin = baixa todas as braches do git huib 
+git checkout -b db origin/db =cria uma branche local chamada DB 
+git merge main =pega as atualizaçoes da minha main e do de alexia e procura por conflitos 
