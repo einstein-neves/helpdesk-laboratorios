@@ -128,3 +128,97 @@ test('modo demo falha fechado fora de development', () => {
  assert.throws(() => demo.validateConfiguration(), /NODE_ENV=development/);
  process.env.NODE_ENV = 'development';
 });
+
+
+//implementação de test sla para calcuilar prazo  por nivel de
+// implemtação Einstein neves 10/12/2026
+
+
+test('SLA calcula prazo por nivel, rejeita combinacao invalida e preserva prazo nas transicoes', async () => {
+ const login = await request('/login', null, {
+  method: 'POST',
+  body: JSON.stringify({ email: process.env.DEMO_EMAIL, senha: process.env.DEMO_PASSWORD })
+ });
+ const token = (await login.json()).data.session.access_token;
+
+ const depResponse = await request('/departments', token, {
+  method: 'POST',
+  body: JSON.stringify({ nome: 'Departamento SLA' })
+ });
+ const dep = (await depResponse.json()).data;
+
+ const invalidSla = await request('/tickets', token, {
+  method: 'POST',
+  body: JSON.stringify({
+   titulo: 'SLA invalido',
+   descricao: 'Teste de prioridade incompatível com SLA.',
+   laboratorio: 'Lab SLA',
+   departmentId: dep.id,
+   categoria: 'Rede',
+   prioridade: 'BAIXA',
+   nivelSla: 'P1'
+  })
+ });
+ assert.equal(invalidSla.status, 400);
+
+ const cenarios = [
+  { prioridade: 'ALTA', nivelSla: 'P1', horas: 4 },
+  { prioridade: 'ALTA', nivelSla: 'P2', horas: 8 },
+  { prioridade: 'MEDIA', nivelSla: 'P3', horas: 24 },
+  { prioridade: 'BAIXA', nivelSla: 'P4', horas: 72 }
+ ];
+
+ for (const cenario of cenarios) {
+  const antes = Date.now();
+  const res = await request('/tickets', token, {
+   method: 'POST',
+   body: JSON.stringify({
+    titulo: `Chamado ${cenario.nivelSla}`,
+    descricao: 'Validacao de calculo de prazo SLA.',
+    laboratorio: 'Lab SLA',
+    departmentId: dep.id,
+    categoria: 'Software',
+    prioridade: cenario.prioridade,
+    nivelSla: cenario.nivelSla
+   })
+  });
+  const depois = Date.now();
+  assert.equal(res.status, 201);
+  const criado = (await res.json()).data;
+  assert.equal(criado.nivelSla, cenario.nivelSla);
+
+  const prazoMs = new Date(criado.prazoSla).getTime();
+  const esperadoMin = antes + cenario.horas * 3600 * 1000 - 1000;
+  const esperadoMax = depois + cenario.horas * 3600 * 1000 + 1000;
+  assert.ok(prazoMs >= esperadoMin && prazoMs <= esperadoMax);
+ }
+
+ const abertoRes = await request('/tickets', token, {
+  method: 'POST',
+  body: JSON.stringify({
+   titulo: 'Chamado transicao SLA',
+   descricao: 'Preservar prazoSla nas mudancas de status.',
+   laboratorio: 'Lab SLA',
+   departmentId: dep.id,
+   categoria: 'Rede',
+   prioridade: 'ALTA',
+   nivelSla: 'P1'
+  })
+ });
+ const chamado = (await abertoRes.json()).data;
+ const prazoOriginal = chamado.prazoSla;
+
+
+ const assocRes = await request('/departments/' + dep.id + '/technicians/2', token, {
+  method: 'PUT'
+ });
+ assert.equal(assocRes.status, 201);
+
+ const assignRes = await request('/tickets/' + chamado.id + '/assign', token, {
+  method: 'PATCH',
+  body: JSON.stringify({ tecnicoId: 2 })
+ });
+ assert.equal(assignRes.status, 200);
+ assert.equal((await assignRes.json()).data.prazoSla, prazoOriginal);
+ 
+});
