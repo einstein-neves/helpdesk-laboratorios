@@ -180,27 +180,66 @@ Comando no CMD: git status -> resultado:
         modified:   backend/test/demo.test.js
         modified:   docs/Einstein.md
 
-
-Modificação da pull de Alexcia 
-Ajustes no dashboard, schema e migrations- #41
+-----------------------------------------------------------------
+Modificação da pull de Alexcia
+Ajustes no dashboard, schema e migrations - #41
 #41
- problemas  : Existem cnoflitos  tenho q corrigir e verificar o funcionamento do sistema  cujo ainda penso em um nome mehor q helpe desk  enfim o q sera feito  , como temos  a suites com 92 testes  na minha maquina o jeito mais segurop q encontrei  efaze o teminal em vez de usar  o edito do hithub , poemos usar o nopm test e mandar pro github 
- os comando q ireio fazer  sera o git feact , checkout e um merge . 
- 
-git fetch origin = baixa todas as braches do git huib 
-git checkout -b db origin/db =cria uma branche local chamada DB 
-git merge main =pega as atualizaçoes da minha main e do de alexia e procura por conflitos 
+Problemas: existem conflitos que tenho que corrigir e verificar o funcionamento do sistema, cujo ainda penso em um nome melhor que HelpDesk. Enfim, o que será feito: como temos a suíte com 92 testes na minha máquina, o jeito mais seguro que encontrei é fazer pelo terminal em vez de usar o editor do GitHub, pois podemos rodar o npm test e mandar para o GitHub.
+Os comandos que irei fazer serão o git fetch, checkout e um merge.
 
-com  os dois comando dado apareceu um erro ddevido um ajuste feito localmente  tive q subir o arquivo caso nao suba o git bloquea e troca de brach para nao perde a aedição mas enfim 
- 
+git fetch origin = baixa todas as branches do GitHub.
+git checkout -b db origin/db = cria uma branch local chamada db.
+git merge main = pega as atualizações da minha main e da branch de Alexcia e procura por conflitos.
 
- o erro  : PS C:\Users\PC\Downloads\helpdesk-laboratorios> git checkout -b db origin/db
+Com os dois comandos dados, apareceu um erro devido a um ajuste feito localmente; tive que subir o arquivo, caso contrário o Git bloqueia a troca de branch para não perder a edição, mas enfim.
+
+O erro: PS C:\Users\PC\Downloads\helpdesk-laboratorios> git checkout -b db origin/db
 error: Your local changes to the following files would be overwritten by checkout:
-        docs/Einstein.md
+docs/Einstein.md
 Please commit your changes or stash them before you switch branches.
 Aborting
 
-
-  e como resolver : git add docs\Einstein.md
+E como resolver: git add docs\Einstein.md
 git commit -m "docs: atualiza registro tecnico"
 git push origin main
+
+Após resolver o problema de atualização de arquivo, o comando dado foi Get-Content backend\database\schema.sql.
+Get-Content backend\database\schema.sql
+No terminal, ele mostra tudo para leitura.
+
+O conflito: a branch de Alexcia tem DO $$ BEGIN ... END $$;
+que checa em pg_roles se as roles anon e authenticated existem antes dos REVOKE ALL; já na minha main tem o REVOKE ALL direto e, logo em seguida, toda a estrutura e índices da tabela public.ticket_attachments do OCR (de Hilccer). O ideal é manter o DO $$ de Alexcia incluindo ticket_attachments e ticket_attachments_id_seq e manter a tabela ticket_attachments. Agora, para resolver, temos que atualizar o backend\database\schema.sql.
+backend\database\schema.sql
+
+Para fazer essas alterações, precisamos de um bloco:
+
+    \$sql = Get-Content backend\database\schema.sql -Raw
+$pattern = '(?s)<<<<<<< HEAD\r?\n(.?)\r?\n=======\r?\n(.?)\r?\n>>>>>>> main'$match = [regex]::Match($sql,$pattern)
+
+if ($match.Success) {
+$afterEquals =$match.Groups[2].Value
+$idx =$afterEquals.IndexOf('-- Anexos dos chamados')
+$attachmentsBlock = if ($idx -ge 0) { $afterEquals.Substring($idx) } else { '' }
+
+$resolvedBlock = @" DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations, public.push_subscriptions, public.ticket_attachments FROM anon; REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq, public.push_subscriptions_id_seq, public.ticket_attachments_id_seq FROM anon; END IF; IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations, public.push_subscriptions, public.ticket_attachments FROM authenticated; REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq, public.push_subscriptions_id_seq, public.ticket_attachments_id_seq FROM authenticated; END IF; END $$;$attachmentsBlock
+"@.Trim()
+
+$newSql = [regex]::Replace($sql, $pattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $resolvedBlock })
+Set-Content -Path backend\database\schema.sql -Value $newSql -NoNewline
+Write-Host "Conflito resolvido com sucesso!"
+} else {
+Write-Host "Marcadores de conflito nao encontrados."
+}
+
+Após esse bloco:
+Select-String -Path backend\database\schema.sql -Pattern "<<<<<<<|=======|>>>>>>>|ticket_attachments"
+npm test --prefix backend
+git add backend\database\schema.sql
+git commit -m "merge: resolve conflito no schema.sql mantendo ticket_attachments"
+git push origin db
+
+O correto é não voltar nenhum conflito.
+
+Finalizadas as atualizações do schema de Alexcia, os meus SLAs e o OCR de Hilccer, rodei npm test --prefix backend e o resultado foi 93/93 com 4 suítes aprovadas. Logo, pude aceitar a PR de Alexcia e atualizar na minha máquina!
+
+Basicamente, o que fiz foi: "clonar a PR dela de forma temporária, testar e identificar os conflitos, corrigir os conflitos, fazer nossos testes; todos os testes foram aprovados localmente, o sistema está aprovado, então subir para a main."
