@@ -204,8 +204,27 @@ router.get('/tickets', (req, res) => {
  if (!Number.isSafeInteger(offset) || offset < 0) throw fail(400, 'Offset inválido.');
  const statuses = ['ABERTO', 'EM_ATENDIMENTO', 'PENDENTE', 'RESOLVIDO', 'FECHADO'];
  if (req.query.status !== undefined && !statuses.includes(req.query.status)) throw fail(400, 'Status inválido.');
- const result = req.query.status ? tickets.filter(item => item.status === req.query.status) : tickets;
- ok(res, [...result].sort((a, b) => new Date(b.dataAbertura) - new Date(a.dataAbertura)).slice(offset, offset + 50).map(withDepartment));
+ const departmentId = req.query.departmentId === undefined ? null : id(req.query.departmentId);
+ const result = tickets.filter(item =>
+  (!req.query.status || item.status === req.query.status) &&
+  (departmentId === null || item.departmentId === departmentId)
+ );
+ ok(res, [...result].sort((a, b) => new Date(a.prazoSla) - new Date(b.prazoSla) ||
+  new Date(a.dataAbertura) - new Date(b.dataAbertura) || a.id - b.id)
+  .slice(offset, offset + 50).map(withDepartment));
+});
+router.get('/tickets/counts', (req,res) => {
+ const porStatus=Object.fromEntries(['ABERTO','EM_ATENDIMENTO','PENDENTE','RESOLVIDO','FECHADO'].map(status=>[status,0]));
+ const departamentos=new Map();
+ for(const ticket of tickets){
+  porStatus[ticket.status]=(porStatus[ticket.status]||0)+1;
+  const id=ticket.departmentId??null;
+  const nome=departments.find(item=>item.id===id)?.nome??'Sem departamento';
+  const antigo=departamentos.get(id);
+  departamentos.set(id,{departmentId:id,departmentName:nome,total:(antigo?.total||0)+1});
+ }
+ const porDepartamento=[...departamentos.values()].sort((a,b)=>b.total-a.total||a.departmentName.localeCompare(b.departmentName));
+ ok(res,{porStatus,porDepartamento});
 });
 router.post('/tickets', (req, res) => {
  const body = req.body || {};

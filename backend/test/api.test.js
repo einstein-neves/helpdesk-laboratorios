@@ -24,6 +24,12 @@ let userToUpdate={id:2,perfil:'TECNICO',ativo:true};
 let userHasActiveTickets=false;
 pool.query=async(sql,params)=>{
  queries.push({sql,params});
+ if(sql.includes("SELECT 'status' AS tipo")) return {rows:[
+  {tipo:'status',chave:'ABERTO',nome:null,total:2},
+  {tipo:'status',chave:'PENDENTE',nome:null,total:1},
+  {tipo:'departamento',chave:'7',nome:'Departamento de teste',total:2},
+  {tipo:'departamento',chave:'',nome:'Sem departamento',total:1}
+ ],rowCount:4};
  if(sql.includes('WHERE auth_user_id')) return {rows:profile?[profile]:[],rowCount:profile?1:0};
  if(sql.startsWith('SELECT id,nome,ativo,criado_em FROM departments')) return {rows:[{id:7,nome:'Departamento de teste',ativo:true}],rowCount:1};
  if(sql.startsWith('INSERT INTO departments')) return {rows:[{id:7,nome:params[0],ativo:true}],rowCount:1};
@@ -190,6 +196,20 @@ test('remove a identidade de autenticação se falhar a gravação local',async(
  assert.equal(response.status,409);assert.equal(authCleanupRequests.filter(item=>item.method==='DELETE').length,1);
  failProvisionInsert=false;profile={id:1,perfil:'PROFESSOR',ativo:true};
 });
+test('contagens do dashboard retornam totais reais por status e departamento',async()=>{
+ const response=await request('/tickets/counts');
+ assert.equal(response.status,200);
+ const data=(await response.json()).data;
+ assert.deepEqual(data.porStatus,{ABERTO:2,EM_ATENDIMENTO:0,PENDENTE:1,RESOLVIDO:0,FECHADO:0});
+ assert.deepEqual(data.porDepartamento,[
+  {departmentId:7,departmentName:'Departamento de teste',total:2},
+  {departmentId:null,departmentName:'Sem departamento',total:1}
+ ]);
+ const query=queries.findLast(item=>item.sql.includes("SELECT 'status' AS tipo"));
+ assert.ok(query.sql.includes('t.solicitante_id=$1'));
+ assert.deepEqual(query.params,[profile.id]);
+});
+
 test('departamentos podem ser consultados e administrados pelo super admin',async()=>{
  profile={id:1,perfil:'PROFESSOR',ativo:true};
  assert.equal((await request('/departments')).status,200);

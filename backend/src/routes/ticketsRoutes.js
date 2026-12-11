@@ -6,6 +6,7 @@ const { permitir } = require('../middlewares/auth');
 const { uploadArquivo } = require('../middlewares/upload');
 // Cada operação delega validação de domínio e acesso ao controlador correspondente.
 router.get('/', operations.listar);
+router.get('/counts', operations.contar);
 router.post('/', operations.criar);
 router.get('/:id', operations.buscar);
 router.patch('/:id/assign', permitir('GESTOR', 'SUPER_ADMIN'), operations.atribuir);
