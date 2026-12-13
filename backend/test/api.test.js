@@ -247,6 +247,13 @@ test('professor precisa indicar departamento e chamado retorna seus dados',async
  assert.equal(ticket.departmentId,7);assert.equal(ticket.departmentName,'Departamento de teste');
  const insert=queries.findLast(item=>item.sql.startsWith('INSERT INTO tickets'));
  assert.equal(insert.params[5],7);
+
+ for(const categoria of ['Manutenção predial','Elétrica','Ar-condicionado','Segurança/Infraestrutura']) {
+  const categorized=await request('/tickets','valid',{method:'POST',body:JSON.stringify({...body,departmentId:7,categoria})});
+  assert.equal(categorized.status,201,`Categoria não aceita: ${categoria}`);
+  const categoryInsert=transactionQueries.findLast(item=>item.sql.startsWith('INSERT INTO tickets'));
+  assert.equal(categoryInsert.params[3],categoria);
+ }
 });
 test('somente SUPER_ADMIN classifica chamado legado e recusa nova classificação',async()=>{
  profile={id:1,perfil:'GESTOR',ativo:true};

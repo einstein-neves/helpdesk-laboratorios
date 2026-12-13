@@ -33,7 +33,13 @@ app.get('/api/health', (req,res) => {
 });
 app.use('/api', require('./routes'));
 app.get('/', (req,res) => res.redirect('/login.html'));
-app.use(express.static(path.resolve(__dirname,'../../publico')));
+app.use(express.static(path.resolve(__dirname,'../../publico'), {
+ setHeaders(res) {
+  // Os arquivos podem continuar no cache local, mas precisam ser revalidados
+  // em cada reload para que HTML, CSS, JS e o próprio Service Worker atualizem.
+  res.setHeader('Cache-Control','no-cache');
+ }
+}));
 app.use((req,res) => res.status(404).json({success:false,data:null,message:'Rota nao encontrada.'}));
 app.use((error,req,res,next) => {
  let status = error.statusCode || error.status || 500;

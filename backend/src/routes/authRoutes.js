@@ -32,7 +32,8 @@ async function autenticarNoSupabase(endpoint, payload, mensagemErro) {
  return { user: result.user, session: result.session || null };
 }
 
-// Cria a identidade no Supabase; o perfil local nasce após a confirmação do e-mail.
+// Auto-cadastro integrado no Supabase Auth. O corpo não escolhe perfil: após
+// confirmar o e-mail, POST /api/users/me cria o perfil local PROFESSOR.
 router.post('/usuarios', async (req, res) => {
  const nome = text(req.body?.nome, 'Nome', 150);
  const email = text(req.body?.email, 'E-mail', 254).toLowerCase();

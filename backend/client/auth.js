@@ -9,7 +9,7 @@ function createDemoClient(email) {
         return token ? {
             access_token: token,
             refresh_token: token,
-            user: { id: 'local-demo-user', email, user_metadata: { nome: 'Desenvolvedor' } }
+            user: { id: 'local-demo-user:' + token, email, user_metadata: { nome: 'Desenvolvedor' } }
         } : null;
     }
     function notify(event, session) {
@@ -103,13 +103,18 @@ async function request(path, options = {}) {
         throw new Error('Entre na sua conta para continuar.');
     }
 
+    const headers = { ...options.headers };
+    for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === 'content-type') delete headers[name];
+    }
+    if (!(typeof FormData !== 'undefined' && options.body instanceof FormData)) {
+        headers['Content-Type'] = 'application/json';
+    }
+    headers.Authorization = 'Bearer ' + data.session.access_token;
+
     const response = await fetch('/api' + path, {
         ...options,
-        headers: {
-            ...options.headers,
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + data.session.access_token
-        },
+        headers,
         cache: 'no-store'
     });
 

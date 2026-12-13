@@ -5,9 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Abra um chamado de suporte para os laboratórios e acompanhe os prazos de atendimento.">
     <title>Abrir chamado | Help Desk dos Laboratórios</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/abertura.css">
     <link rel="stylesheet" href="css/conta.css">
     <link rel="stylesheet" href="css/layout.css">
+    <link rel="stylesheet" href="css/design-tokens.css">
 </head>
 <body class="pagina-interna pagina-abertura" data-pagina="abertura">
     <script src="js/layout.js"></script>
@@ -21,7 +25,14 @@
     </header>
 
     <main class="hd-content">
-        <section class="painel">
+        <section class="painel painel-formulario" aria-labelledby="tituloFormulario">
+            <div class="cabecalho-painel">
+                <div class="cabecalho-painel-conteudo">
+                    <p class="rotulo">Central de suporte · Novo chamado</p>
+                    <h2 id="tituloFormulario">Vamos resolver isso juntos.</h2>
+                    <p>Descreva o problema e escolha o departamento responsável. O chamado entra na fila desse departamento; um gestor ou administrador faz a atribuição a um técnico quando necessário.</p>
+                </div>
+            </div>
             <form id="formChamado" novalidate>
                 <div class="linha">
                     <div class="campo">
@@ -33,20 +44,15 @@
                         <select id="departamento" required>
                             <option value="">Carregando departamentos...</option>
                         </select>
+                        <small id="ajudaDepartamento" class="ajuda-campo">Selecione a equipe que deve receber o chamado. A seleção não atribui automaticamente uma pessoa.</small>
+                        <button id="recarregarDepartamentos" class="botao botao-secundario" type="button" hidden>Tentar carregar departamentos novamente</button>
                     </div>
                 </div>
-                <div class="linha">
+                <div class="linha linha-laboratorio">
                     <div class="campo">
                         <label for="laboratorio">Laboratório</label>
-                        <select id="laboratorio">
-                            <option value="">Escolha...</option>
-                            <option>Laboratório 01</option>
-                            <option>Laboratório 02</option>
-                            <option>Laboratório 03</option>
-                            <option>Laboratório 04</option>
-                            <option>Laboratório 05</option>
-                            <option>Laboratório 06</option>
-                        </select>
+                        <input id="laboratorio" type="text" maxlength="150" required aria-describedby="ajudaLaboratorio" placeholder="Ex.: Lab 1204 ou Sala 302">
+                        <small id="ajudaLaboratorio" class="ajuda-campo">Informe o laboratório, sala ou outro local do equipamento.</small>
                     </div>
                 </div>
 
@@ -60,6 +66,66 @@
                     <textarea id="descricao" rows="4" placeholder="Conte o que aconteceu e o que você já tentou."></textarea>
                 </div>
 
+                <section class="anexo-ocr" aria-labelledby="tituloAnexo">
+                    <div class="cabecalho-anexo">
+                        <div>
+                            <p class="rotulo">Opcional</p>
+                            <h3 id="tituloAnexo">Anexo e leitura do documento</h3>
+                        </div>
+                        <span class="selo-ocr" aria-hidden="true">
+                            <svg viewBox="0 0 20 20" fill="none">
+                                <path d="M6.5 2.75h5l4 4v10.5H4.5V2.75h2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                                <path d="M11.5 2.9v4h3.8M7 11h6M7 14h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                            </svg>
+                            Leitura inteligente
+                        </span>
+                    </div>
+                    <p class="descricao-anexo">Envie um laudo, ordem de serviço ou foto da etiqueta. Aceitamos PDF, PNG, JPEG e WEBP de até 10 MB.</p>
+                    <div class="seletor-anexo">
+                        <label for="arquivoAnexo">Arquivo do equipamento</label>
+                        <input id="arquivoAnexo" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp">
+                        <small id="nomeArquivoAnexo" class="ajuda-campo">Nenhum arquivo selecionado.</small>
+                    </div>
+                    <button id="analisarAnexo" class="botao botao-secundario" type="button" disabled>Analisar documento</button>
+
+                    <section id="resultadoOcr" class="resultado-ocr" aria-labelledby="tituloResultadoOcr" aria-live="polite" hidden>
+                        <div class="cabecalho-resultado">
+                            <h4 id="tituloResultadoOcr">Resultado da leitura</h4>
+                            <span id="statusOcr" class="status-ocr"></span>
+                        </div>
+                        <dl class="metadados-ocr">
+                            <div><dt>Confiança</dt><dd id="confiancaOcr">—</dd></div>
+                            <div><dt>Método</dt><dd id="metodoOcr">—</dd></div>
+                            <div><dt>Páginas</dt><dd id="paginasOcr">—</dd></div>
+                        </dl>
+                        <p id="resumoOcr" class="resumo-ocr"></p>
+                        <div class="campos-ocr">
+                            <div class="campo">
+                                <label for="tombamentoOcr">Tombamento / patrimônio</label>
+                                <input id="tombamentoOcr" type="text" maxlength="160" autocomplete="off">
+                            </div>
+                            <div class="campo">
+                                <label for="ordemServicoOcr">Ordem de serviço</label>
+                                <input id="ordemServicoOcr" type="text" maxlength="160" autocomplete="off">
+                            </div>
+                            <div class="campo">
+                                <label for="numeroSerieOcr">Número de série</label>
+                                <input id="numeroSerieOcr" type="text" maxlength="160" autocomplete="off">
+                            </div>
+                        </div>
+                        <button id="aplicarDadosOcr" class="botao botao-secundario" type="button" disabled>Aplicar dados à descrição</button>
+                        <details class="texto-ocr">
+                            <summary>Conferir texto extraído</summary>
+                            <pre id="textoExtraidoOcr"></pre>
+                        </details>
+                        <p id="mensagemAnexo" class="mensagem-anexo" role="status" aria-live="polite"></p>
+                    </section>
+                    <div id="pendenciaAnexo" class="pendencia-anexo" role="status" aria-live="polite" hidden>
+                        <p id="mensagemPendenciaAnexo"></p>
+                        <button id="tentarEnviarAnexo" class="botao botao-secundario" type="button">Tentar enviar anexo novamente</button>
+                    </div>
+                </section>
+
                 <div class="linha">
                     <div class="campo">
                         <label for="categoria">Categoria</label>
@@ -71,34 +137,63 @@
                             <option>Audiovisual</option>
                             <option>Periféricos</option>
                             <option>Acesso</option>
+                            <option>Manutenção predial</option>
+                            <option>Elétrica</option>
+                            <option>Ar-condicionado</option>
+                            <option>Segurança/Infraestrutura</option>
                         </select>
                     </div>
                     <div class="campo">
                         <label for="prioridade">Prioridade</label>
                         <select id="prioridade">
-                            <option value="P1">P1 - Urgente (prazo de 4 horas)</option>
-                            <option value="P2">P2 - Alta (prazo de 8 horas)</option>
-                            <option value="P3" selected>P3 - Normal (prazo de 24 horas)</option>
-                            <option value="P4">P4 - Baixa (prazo de 72 horas)</option>
+                            <option value="P1">P1 · Urgente</option>
+                            <option value="P2">P2 · Alta</option>
+                            <option value="P3" selected>P3 · Normal</option>
+                            <option value="P4">P4 · Baixa</option>
                         </select>
+                        <small class="ajuda-campo ajuda-sla">
+                            <strong>Prazos por prioridade</strong>
+                            <span>P1: 4 h <i aria-hidden="true">·</i> P2: 8 h <i aria-hidden="true">·</i> P3: 24 h <i aria-hidden="true">·</i> P4: 72 h</span>
+                            <span>Contados a partir da abertura do chamado.</span>
+                        </small>
                     </div>
                 </div>
 
                 <button type="submit" class="botao botao-primario">Abrir chamado</button>
-                <p id="mensagem" role="status"></p>
+                <p class="aviso-offline">
+                    <span class="indicador-offline" aria-hidden="true"></span>
+                    <span>Sem conexão? O chamado ficará pendente neste dispositivo. A sincronização é tentada quando você abre o sistema com conexão ou quando a conexão volta; o prazo oficial de SLA é calculado pelo servidor ao receber o chamado.</span>
+                </p>
+                <aside class="hd-offline-status" id="estadoFilaOffline" aria-live="polite" aria-atomic="true">
+                    <strong id="tituloFilaOffline">Estado da conexão</strong>
+                    <p id="textoFilaOffline">Carregando o estado das pendências deste dispositivo…</p>
+                    <ul id="itensFilaOffline" hidden></ul>
+                    <button id="tentarFilaOffline" class="botao botao-secundario" type="button" hidden>Tentar sincronizar itens com falha</button>
+                </aside>
+                <p id="mensagem" role="status" aria-live="polite"></p>
             </form>
         </section>
 
-        <section class="painel">
-            <h2>Últimos chamados abertos</h2>
-            <div id="ultimosChamados"></div>
-            <p><a href="atendimentos.html">Ir para o gerenciamento de atendimentos</a></p>
+        <section class="painel painel-recentes" aria-labelledby="tituloRecentes">
+            <div class="cabecalho-painel">
+                <p class="rotulo">Seu espaço de atendimento</p>
+                <h2 id="tituloRecentes">Seus últimos chamados</h2>
+                <p>Acompanhe o andamento das solicitações feitas por você.</p>
+            </div>
+            <div id="ultimosChamados" class="lista-recentes" aria-live="polite"></div>
+            <a class="link-atendimentos" href="atendimentos.html">
+                Ver fila de atendimentos
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </a>
         </section>
     </main>
 
     <script src="js/offline-store.js"></script>
     <script src="js/auth.bundle.js"></script>
     <script src="js/chamados-service.js"></script>
+    <script src="js/offline-status.js"></script>
     <script src="js/abertura.js"></script>
 </body>
 </html>

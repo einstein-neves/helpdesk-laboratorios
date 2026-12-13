@@ -1,245 +1,197 @@
-O que é SLA
-SLA significa Service Level Agreement (Acordo de Nível de Serviço).
+﻿# Diário técnico — Help Desk dos Laboratórios
 
-Na prática, é o prazo máximo combinado para atender e resolver um chamado de acordo com a prioridade/nível definido.
+Este arquivo registra estudos, alterações, integrações e resultados de testes realizados no projeto. Os números de testes e as saídas de terminal abaixo são registros das respectivas datas; eles não representam necessariamente o estado atual do repositório.
 
----------------Registro Técnico — Help Desk (05/12/2026)-------------------
+## O que é SLA
 
--- Instalação das dependências e erro MODULE_NOT_FOUND
-Ao baixar o .zip do Help Desk e rodar npm install na raiz, o npm start ainda retornou MODULE_NOT_FOUND porque as dependências da pasta backend não haviam sido instaladas.
+SLA significa *Service Level Agreement* (Acordo de Nível de Serviço). Na prática, é o prazo combinado para atender e resolver um chamado, de acordo com a prioridade definida.
 
-Para instalar as dependências do backend corretamente, rodei:
+## 05/12/2026 — Instalação e inicialização
 
-        npm install --prefix backend
+### Instalação das dependências
 
+Depois de baixar o arquivo ZIP do Help Desk e executar `npm install` na raiz, `npm start` retornou `MODULE_NOT_FOUND`. As dependências da pasta `backend` ainda não haviam sido instaladas. Resolvi isso com:
 
---Criação do .env e inicialização do servidor Para criar o .env a partir do .env.example no PowerShell, utilizei:
+```powershell
+npm install --prefix backend
+```
 
-        Copy-Item backend\.env.example backend\.env
+### Criação do arquivo `.env` e inicialização
 
---Com o .env criado, iniciei o sistema com:
-        npm start
+Para criar o arquivo local de configuração a partir do modelo, usei:
 
---Saída no terminal:
+```powershell
+Copy-Item backend\.env.example backend\.env
+```
 
-    Servidor Help Desk iniciado em http://127.0.0.1:3000
-    Modo demo local: os dados ficam em memória e serão reiniciados ao parar o servidor.
-    Acesso do desenvolvedor:
-    E-mail: desenvolvedor@localhost.test
-    Senha: defina-uma-senha-local
-    Acesso limitado a http://127.0.0.1
+Com o arquivo criado e preenchido, iniciei o sistema com `npm start`.
 
---Consolidação da regra de negócio e validação dos testes (05/12/2026)
-Regra consolidada (prazo_sla preservado): A consulta bloqueia o registro com FOR UPDATE, lê prazo_sla sem alterar o prazo ao longo do ciclo do chamado (PENDENTE, RESOLVIDO e FECHADO) e devolve prazoSla (prazo_sla) no retorno da atualização.
+O terminal informou que o servidor Help Desk havia iniciado em `http://127.0.0.1:3000`, no modo demo local. Nesse modo, os dados ficam em memória e são reiniciados ao parar o servidor. A saída também apresentou o e-mail de desenvolvedor e o endereço de acesso limitado a `http://127.0.0.1`.
 
-Validação no terminal: Para confirmar que tudo seguiu íntegro após a alteração, rodei:
+### Regra de negócio e testes
 
-                npm test --prefix backend
+Consolidei a regra de preservação de `prazo_sla`: a consulta bloqueia o registro com `FOR UPDATE`, lê o prazo sem alterá-lo durante as transições `PENDENTE`, `RESOLVIDO` e `FECHADO`, e devolve `prazoSla` no retorno da atualização.
 
+Para validar a alteração, executei:
 
-<                Resultado: 58/58 testes aprovados (0 falhas).                     >
+```powershell
+npm test --prefix backend
+```
 
+**Resultado registrado:** 58 testes aprovados, sem falhas.
 
+## 08/12/2026 — Ajuste dos testes de `vapidPublicKey`
 
+**Autor:** Einstein
+**Branch:** `fix/teste-vapid-public-config`
+**Validação:** `npm test --prefix backend`
 
+Após integrar alterações no repositório, a suíte apontou duas falhas de asserção relacionadas à propriedade `vapidPublicKey` na configuração pública:
 
-Alinhamento de Testes (`vapidPublicKey` em `/api/config`) 
+1. Em `backend/test/api.test.js`, o teste `config pública não expõe secret key e respostas bloqueiam scripts externos` esperava as chaves `publishableKey` e `url`, mas a resposta também incluía `vapidPublicKey`.
+2. Em `backend/test/demo.test.js`, o teste `demo local publica somente o e-mail e exige a senha configurada` esperava apenas `mode` e `demoEmail`, mas a resposta também incluía `vapidPublicKey` com valor vazio.
 
+Atualizei as asserções para refletir o contrato da configuração pública. No teste do modo demo, a expectativa passou a incluir:
 
-**Data:** 08/12/2026
-- **Autor:** Einstein
-- **Branch de correção:** `fix/teste-vapid-public-config`
-- **Comando de validação:** `npm test --prefix backend`
-
-
-Contexto e falhas encontradas
-Após rodar `npm test --prefix backend` com as alterações integradas no repositório, a suíte apontou **2 falhas de asserção** relacionadas à exposição de `vapidPublicKey` na configuração pública:
-
-`backend/test/api.test.js` (linha 103) — `config pública não expõe secret key e respostas bloqueiam scripts externos` (`80.5857ms`):
-
-  1 - **Erro (`ERR_ASSERTION` / `deepStrictEqual`):** o retorno trouxe `['publishableKey', 'url', 'vapidPublicKey']`, mas o teste esperava apenas `['publishableKey', 'url']`.
-
-2. `backend/test/demo.test.js` (linha 25) — `demo local publica somente o e-mail e exige a senha configurada` (`68.2352ms`):
-- **Erro (`ERR_ASSERTION` / `deepStrictEqual`):** o retorno trouxe `{ mode: 'demo', demoEmail: 'demo@localhost.test', vapidPublicKey: '' }`, mas o teste esperava `{ mode: 'demo', demoEmail: 'demo@localhost.test' }`.
-
-## 2. Correções aplicadas
-
-### `backend/test/demo.test.js`
-Substituído:
 ```js
-assert.deepEqual((await config.json()).data, { mode: 'demo', demoEmail: process.env.DEMO_EMAIL });
-
-
-por > : assert.deepEqual((await config.json()).data, {
+{
   mode: 'demo',
   demoEmail: process.env.DEMO_EMAIL,
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY || ''
-});
+}
+```
 
+No teste da configuração integrada, a lista esperada passou a incluir `vapidPublicKey` junto de `publishableKey` e `url`.
 
-backend/test/api.test.js
-Substituído: assert.deepEqual(Object.keys((await response.json()).data).sort(), ['publishableKey', 'url']); 
+**Resultado registrado após a correção:** 70 testes aprovados, sem falhas.
 
-por>: assert.deepEqual(Object.keys((await response.json()).data).sort(), ['publishableKey', 'url', 'vapidPublicKey']);
+## 10/12/2026 — Sincronização da PR #31 e investigação do OCR
 
-Resultado após a correção
-Com os ajustes aplicados, a suíte voltou a passar integralmente (70/70 testes aprovados, 0 falhas). 
+Sincronizei a PR #31, relacionada ao OCR do Hilccer. Para atualizar a cópia local e conferir a compatibilidade, usei os comandos:
 
+```powershell
+git checkout main
+git pull origin main
+npm test --prefix backend
+```
 
-----------------------10/12/2026------------------------ 
+A primeira execução dos testes apresentou cinco falhas, distribuídas entre `test/ocr.test.js`, `test/demo.test.js`, `test/attachmentsApi.test.js` e `test/api.test.js`. Instalei as dependências do backend e rodei os testes do OCR e da API separadamente:
 
-**Data:** 08/12/2026
-- **Autor:** Einstein
-- **Modificação :** backend/test/demo.test.js
+```powershell
+npm install --prefix backend
+node --test backend/test/ocr.test.js
+node --test backend/test/api.test.js
+```
 
+Os 13 testes do OCR passaram. A falta de dependências explicava as falhas encontradas; depois da instalação, os testes individuais do OCR e da API passaram. Em seguida, executei novamente `npm test --prefix backend`; o resultado registrado foi de 91 testes aprovados em quatro suítes.
 
- Sincronização com a PR #31 do Hillcer, o OCR 
- Para sincronia no terminal: 
-  git checkout main  = checar o que está na main
-  git pull origin main  = fazer o pull do GitHub direto para a minha máquina 
-  npm test --prefix backend  = testes para ter certeza que tudo está alinhado e não ter incompatibilidade. 
+Também consultei `backend/package.json` com `type backend\package.json`. Esse comando exibe o conteúdo do arquivo; a validação dos testes foi feita por `npm test`.
 
-  O resultado do npm test foi 5 falhas:
-  test\ocr.test.js
-  test\demo.test.js
-  test\attachmentsApi.test.js
-  test\api.test.js
+## 10/12/2026 — Verificação das regras de SLA
 
-  Logo, vou usar alguns comandos para identificar a causa e resolver:
+Para localizar o cálculo e as validações de SLA no controlador, usei:
 
-npm install --prefix backend  para importar e carregar alguns pacotes.
-node --test backend/test/ocr.test.js  node para analisar todo o Node.js e procurar por falhas dentro do OCR. Resultado: 13 testes, 13 passaram! 
-node --test backend/test/api.test.js então vou usar o node test para testar a API onde está o problema provavelmente.  
-  Bom, era só questão do npm install: a falta de dependência acusou os 5 erros. Como já foi instalado, agora todos os testes feitos com "node --test backend/test/ocr.test.js" e "node --test backend/test/api.test.js" foram aprovados. 
+```powershell
+Select-String -Path backend\src\controllers\ticketOperationsController.js -Pattern "sla|Sla|prazo|Prazo|prioridade" -Context 2,3
+```
 
-  Para confirmar, darei um npm test --prefix backend e um type backend\package.json
+Os pontos a conferir eram:
 
-  npm test --prefix backend = 91 testes, 91 passaram, 4 suítes. 
-type backend\package.json = tudo aprovado. 
+- cálculo de `nivelSla` e `prazoSla` na criação do chamado, tanto pela API quanto no modo demo;
+- prioridades P1 a P4 e seus níveis correspondentes;
+- respostas consistentes com `nivelSla` e `prazoSla`;
+- comportamento do prazo nas transições: se o SLA pausa ou continua correndo conforme o modelo do banco.
 
-Começando os 10% que falta do SLA! 
-Para ter certeza de que o SLA está funcionando, preciso colocar um comando no CMD:
-        
-        Select-String -Path backend\src\controllers\ticketOperationsController.js -Pattern "sla|Sla|prazo|Prazo|prioridade" -Context 2,3
+A inspeção indicou que o cálculo na criação já estava implementado. Para mapear a cobertura de testes, usei:
 
-O que será avaliado: validação do cálculo do SLA na criação e confirmação de POST /api/tickets e no modo demo, para cobrir todos os cenários de prioridade alta, média e baixa, nível de SLA P1 a P4, e devem devolver nivelSla e prazoSla de forma consistente.
+```powershell
+Select-String -Path backend\test\*.js,docs\*.md -Pattern "nivelSla|prazoSla|SLA|sla|P1|P2|P3|P4" -Context 1,2
+```
 
-        Comportamento nas transições: confirmação se a regra pausa/retorna de SLA ou se o SLA segue correndo conforme o modelo do banco.
+Os testes explícitos que planejei conferir incluíam o prazo para P1 (4 horas), P2 (8 horas), P3 (24 horas) e P4 (72 horas), além da prioridade padrão `MEDIA` com nível P3; rejeição com HTTP 400 de combinações incompatíveis; e preservação do prazo nas transições `PENDENTE`, `RESOLVIDO` e `FECHADO`.
 
-        Após o comando, ele me trouxe os resultados de confirmação: confirmo que o cálculo do SLA na criação já está pronto.  
-         O próximo passo é mapear onde os testes atuais cobrem: 
-                Select-String -Path backend\test\*.js,docs\*.md -Pattern "nivelSla|prazoSla|SLA|sla|P1|P2|P3|P4" -Context 1,2
+Também comparei a criação no controlador integrado e no modo demo:
 
-Com isso já sabemos o que está faltando! 
-Adicionar testes explícitos de SLA cobrindo:
-        Cálculo de prazoSla para P1 (4h), P2 (8h), P3 (24h) e P4 (72h) e prioridade padrão (MEDIA → P3).
-
-Rejeição com status 400 quando nivelSla é incompatível com a prioridade (ex.: prioridade: 'BAIXA' com nivelSla: 'P1').
-
-Preservação de prazoSla nas transições de status (PENDENTE, RESOLVIDO, FECHADO).
-Conferir se há diferença entre ticketOperationsController.js e demo/routes.js (por exemplo, cálculo de prazo e retorno de nivelSla / prazoSla na criação).
-
-Comando: 
+```powershell
 Select-String -Path backend\src\demo\routes.js -Pattern "sla|Sla|prazo|Prazo|prioridade" -Context 2,3
+Get-Content backend\test\demo.test.js
+```
 
-Para cobrir o bloco de criação no backend e ver como os testes estão estruturados:
- Todos os testes estão em routes.js alinhados com o controller.js.
-  A demo já faz tabelas SLA e validação, cálculos na criação de prazo somado com nível no servidor, grava nível e prazo no chamado criado também e calcula nos tickets iniciais.
-   O que falta ver nos testes demo.test.js e api.test.js: vou dar um comando no CMD para checar tudo e fechar o SLA.
+A implementação do demo também mantinha as regras de prioridade, calculava o prazo no servidor e guardava o nível e o prazo no chamado. Durante a validação, um teste falhou porque o chamado não tinha técnico atribuído. A investigação apontou uma atribuição que retornava HTTP 409 por conflito com um chamado ativo do técnico. Ajustei a sequência do teste e, na execução seguinte, foram aprovados 92 testes em quatro suítes.
 
-   Comando de teste: Get-Content backend\test\demo.test.js 
-   PS C:\Users\PC\Downloads\helpdesk-laboratorios> Get-Content backend\test\demo.test.js
-const { test, after } = require('node:test');
-const assert = require('node:assert/strict');
+## 10/12/2026 — Integração da PR #41 da Alexcia
 
-process.env.NODE_ENV = 'development';
-process.env.DEMO_MODE = 'true';
-process.env.DEMO_EMAIL = 'demo@localhost.test';
-process.env.DEMO_PASSWORD = 'test-demo-password-long-enough'; 
+A PR #41 incluía ajustes no dashboard, no schema e nas migrations. Para avaliar a integração, usei uma branch temporária e comparei as alterações:
 
-Ok. Caso de problema com login — por exemplo, errado — ele retorna 401 caso a senha esteja errada.
-Como passou em todos os testes, vou implementar a validação ou rejeição de cálculos e confirmações de prazo e nível.
- Após a implementação, fiz mais testes com prefix:
+```powershell
+git fetch origin
+git checkout -b db origin/db
+git merge main
+```
 
-        npm test --prefix backend -> o resultado esperado é tudo aprovado.
+O Git impediu a troca de branch porque havia alterações locais em `docs/Einstein.md`. Na ocasião, registrei a resolução com:
 
-Resultado: 1 teste falhou por não ter técnico atribuído. Técnico ID: vou verificar e corrigir o ID. Quando o loop tentou mudar o status de pendente, o loop precisou que o técnico ID estivesse atribuído e ele não está!
-Com o comando:
-        Select-String -Path backend\test\demo.test.js -Pattern "assign|PENDENTE|prazoOriginal|patchRes" -Context 2,3
-
- Olhando da linha 211 a 223, o problema causado foi que:
-- O teste chama o técnico sem checar o retorno e, como o técnico já estava com chamado ativo no teste anterior, é como se o técnico estivesse em dois chamados ativos ao mesmo tempo — aí veio o retorno de erro 409, então vamos corrigir.
-"test.js:211: await request('/tickets/' + chamado.id + '/assign', token, {"
-
-Após o teste prefix: 92/92 aprovados, 4 suítes.
-
-Para ter certeza do que foi modificado hoje:
-Comando no CMD: git status -> resultado:
-(use "git add <file>..." to update what will be committed)
-  (use "git restore <file>..." to discard changes in working directory)
-        modified:   backend/test/demo.test.js
-        modified:   docs/Einstein.md
-
------------------------------------------------------------------
-Modificação da pull de Alexcia
-Ajustes no dashboard, schema e migrations - #41
-#41
-Problemas: existem conflitos que tenho que corrigir e verificar o funcionamento do sistema, cujo ainda penso em um nome melhor que HelpDesk. Enfim, o que será feito: como temos a suíte com 92 testes na minha máquina, o jeito mais seguro que encontrei é fazer pelo terminal em vez de usar o editor do GitHub, pois podemos rodar o npm test e mandar para o GitHub.
-Os comandos que irei fazer serão o git fetch, checkout e um merge.
-
-git fetch origin = baixa todas as branches do GitHub.
-git checkout -b db origin/db = cria uma branch local chamada db.
-git merge main = pega as atualizações da minha main e da branch de Alexcia e procura por conflitos.
-
-Com os dois comandos dados, apareceu um erro devido a um ajuste feito localmente; tive que subir o arquivo, caso contrário o Git bloqueia a troca de branch para não perder a edição, mas enfim.
-
-O erro: PS C:\Users\PC\Downloads\helpdesk-laboratorios> git checkout -b db origin/db
-error: Your local changes to the following files would be overwritten by checkout:
-docs/Einstein.md
-Please commit your changes or stash them before you switch branches.
-Aborting
-
-E como resolver: git add docs\Einstein.md
+```powershell
+git add docs\Einstein.md
 git commit -m "docs: atualiza registro tecnico"
 git push origin main
+```
 
-Após resolver o problema de atualização de arquivo, o comando dado foi Get-Content backend\database\schema.sql.
-Get-Content backend\database\schema.sql
-No terminal, ele mostra tudo para leitura.
+Depois, consultei `backend\database\schema.sql`. O conflito envolvia o bloco `DO $$ ... END $$;` da branch da Alexcia, que verifica a existência das roles `anon` e `authenticated` antes de executar `REVOKE ALL`, e as definições da tabela e dos índices `public.ticket_attachments`, relacionados ao OCR do Hilccer.
 
-O conflito: a branch de Alexcia tem DO $$ BEGIN ... END $$;
-que checa em pg_roles se as roles anon e authenticated existem antes dos REVOKE ALL; já na minha main tem o REVOKE ALL direto e, logo em seguida, toda a estrutura e índices da tabela public.ticket_attachments do OCR (de Hilccer). O ideal é manter o DO $$ de Alexcia incluindo ticket_attachments e ticket_attachments_id_seq e manter a tabela ticket_attachments. Agora, para resolver, temos que atualizar o backend\database\schema.sql.
-backend\database\schema.sql
+A solução planejada foi preservar a verificação das roles e incluir nela `ticket_attachments` e `ticket_attachments_id_seq`, mantendo também a definição da tabela de anexos. Resolvi o bloco no schema e verifiquei o arquivo com:
 
-Para fazer essas alterações, precisamos de um bloco:
-
-    \$sql = Get-Content backend\database\schema.sql -Raw
-$pattern = '(?s)<<<<<<< HEAD\r?\n(.?)\r?\n=======\r?\n(.?)\r?\n>>>>>>> main'$match = [regex]::Match($sql,$pattern)
-
-if ($match.Success) {
-$afterEquals =$match.Groups[2].Value
-$idx =$afterEquals.IndexOf('-- Anexos dos chamados')
-$attachmentsBlock = if ($idx -ge 0) { $afterEquals.Substring($idx) } else { '' }
-
-$resolvedBlock = @" DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations, public.push_subscriptions, public.ticket_attachments FROM anon; REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq, public.push_subscriptions_id_seq, public.ticket_attachments_id_seq FROM anon; END IF; IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN REVOKE ALL ON public.users, public.departments, public.user_departments, public.tickets, public.ticket_history, public.ticket_client_operations, public.push_subscriptions, public.ticket_attachments FROM authenticated; REVOKE ALL ON SEQUENCE public.users_id_seq, public.departments_id_seq, public.tickets_id_seq, public.ticket_history_id_seq, public.push_subscriptions_id_seq, public.ticket_attachments_id_seq FROM authenticated; END IF; END $$;$attachmentsBlock
-"@.Trim()
-
-$newSql = [regex]::Replace($sql, $pattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $resolvedBlock })
-Set-Content -Path backend\database\schema.sql -Value $newSql -NoNewline
-Write-Host "Conflito resolvido com sucesso!"
-} else {
-Write-Host "Marcadores de conflito nao encontrados."
-}
-
-Após esse bloco:
+```powershell
 Select-String -Path backend\database\schema.sql -Pattern "<<<<<<<|=======|>>>>>>>|ticket_attachments"
 npm test --prefix backend
-git add backend\database\schema.sql
-git commit -m "merge: resolve conflito no schema.sql mantendo ticket_attachments"
-git push origin db
+```
 
-O correto é não voltar nenhum conflito.
+O processo registrado também incluiu os comandos de commit e envio da branch `db`. Após a integração do schema da Alexcia, das regras de SLA e do OCR do Hilccer, a suíte passou com 93 testes aprovados em quatro suítes. Então aceitei a PR e atualizei minha cópia local.
 
-Finalizadas as atualizações do schema de Alexcia, os meus SLAs e o OCR de Hilccer, rodei npm test --prefix backend e o resultado foi 93/93 com 4 suítes aprovadas. Logo, pude aceitar a PR de Alexcia e atualizar na minha máquina!
+Em resumo, baixei a PR, identifiquei os conflitos, preservei as definições necessárias do schema, rodei os testes e só então integrei as alterações à `main`.
 
-Basicamente, o que fiz foi: "clonar a PR dela de forma temporária, testar e identificar os conflitos, corrigir os conflitos, fazer nossos testes; todos os testes foram aprovados localmente, o sistema está aprovado, então subir para a main."
+## 13/12/2026 — OCR e interface
+
+Identifiquei que o OCR não tinha uma área correspondente no frontend. Implementei a interface de anexos e leitura de documentos na tela **Abrir chamado**, abaixo do formulário principal.
+
+Também apliquei a skill de UI/UX indicada pelo professor Roni para aprimorar a apresentação do frontend existente. O uso com o Copilot ajudou a reunir e aplicar vários ajustes.
+
+**Validação registrada:** 95 testes aprovados em quatro suítes.
+
+## 13/12/2026 — Cache do Service Worker
+
+Encontrei um problema em que, após atualizar o sistema, a interface continuava com a aparência antiga até usar `Ctrl+F5`. A estratégia `cache-first` em `publico/sw.js` devolvia a cópia local sem consultar a rede, mantendo arquivos HTML, CSS e JS desatualizados no reload normal.
+
+Ajustei o Service Worker para buscar primeiro a versão da rede e atualizar o cache com respostas válidas. Se a rede falhar, a cópia local continua disponível para o uso offline.
+
+## 13/12/2026 — Acesso de professores e integração com o Senac
+
+Ao testar o sistema, percebi que faltava um fluxo claro de conta para solicitantes. A ideia de produto é que o professor chegue ao Help Desk por uma rota no sistema do Senac e use a conta institucional; isso depende da integração com o portal e do SSO, que ainda precisam de aprovação e implementação institucional.
+
+No código, ajustei o login e o modo demo para permitir testar localmente o perfil PROFESSOR. Também esclareci a abertura de chamados, a escolha do departamento, a opção “Outro laboratório”, os estados da fila offline e o cálculo do SLA pelo servidor. Mantive a demonstração local separada do ambiente integrado e do login do Senac.
+
+Os ajustes de frontend, backend demo, fila offline e Service Worker preservaram os contratos da API, IDs, permissões e regras de SLA. **Resultado registrado:** 96 testes do backend aprovados.
+
+## 13/12/2026 — Separação das experiências por perfil
+
+Separei a navegação de acordo com os perfis existentes. A experiência do professor passou a destacar a abertura e o acompanhamento dos próprios chamados, sem atalhos de administração como Dashboard e Usuários. Para permitir os testes locais de atendimento, o modo demo também passou a oferecer uma conta de técnico, além das contas de desenvolvedor e professor.
+
+No demo, o terminal informa:
+
+```text
+Acesso do desenvolvedor:
+  E-mail: desenvolvedor@localhost.test
+  Senha: definida em backend/.env
+
+Conta solicitante para teste local:
+  E-mail: professor@localhost.test
+  Senha: a mesma senha demo, salvo se DEMO_PROFESSOR_PASSWORD estiver definida
+
+Conta da equipe técnica para teste local:
+  E-mail: tecnico@localhost.test
+  Senha: a mesma senha demo, salvo se DEMO_TECHNICIAN_PASSWORD estiver definida
+```
+
+Os perfis principais são PROFESSOR, TECNICO, GESTOR e SUPER_ADMIN. O cadastro público integrado cria um perfil de professor no primeiro acesso; as contas da equipe dependem de provisionamento administrativo. O SSO do Senac segue como integração externa.
+
+No fluxo atual, o professor abre chamados e acompanha os próprios registros. A atribuição de chamados a técnicos é feita por gestor ou super administrador; o departamento organiza a fila, sem roteamento automático por categoria ou laboratório. A tela de abertura ainda pode ser acessada por outros perfis autenticados, pois a criação não tem uma restrição específica por perfil no backend. Essa regra deve ser confirmada institucionalmente.

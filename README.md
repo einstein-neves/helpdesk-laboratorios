@@ -2,7 +2,7 @@
 
 ## 📌 Sobre o Projeto
 
-O **Help Desk dos Laboratórios** é um sistema de gerenciamento de chamados desenvolvido para funcionar como uma **rota integrada ao Portal dos Professores**, organizando o atendimento técnico entre **professores**, **técnicos de diferentes departamentos** (como **TI**, **Elétrica** e **Patrimônio**) e a **coordenação**.
+O **Help Desk dos Laboratórios** é um sistema de gerenciamento de chamados projetado para funcionar como uma **rota integrada ao Portal dos Professores**, organizando o atendimento técnico entre **professores**, **técnicos de diferentes departamentos** (como **TI**, **Elétrica** e **Patrimônio**) e a **coordenação**. O repositório inclui autenticação integrada pelo Supabase e modo demo local; o SSO e a publicação dentro do portal do Senac dependem de integração própria e não são substituídos pelo modo demo.
 
 O projeto nasce da necessidade de substituir relatos informais e desorganizados por uma fila priorizada com **SLA**, **fluxo de status controlado**, **leitura de PDFs via OCR**, **suporte offline** e **provisionamento de usuários alinhado ao fluxo RH/GTI**, reduzindo o repasse manual de chamados pela coordenação.
 
@@ -40,9 +40,20 @@ Todos os 7 integrantes atuam diretamente no código e na evolução do sistema:
 
 ## 🚀 Como Executar
 
+O modo demo roda apenas localmente, mantém dados em memória e não representa
+contas ou chamados reais. Para o fluxo integrado, configure Supabase Auth e
+PostgreSQL; a autenticação do Portal dos Professores/SSO precisa ser integrada
+separadamente.
+
 Requer **Node.js 22** ou superior.
 
 ```powershell
 npm install --prefix backend
 Copy-Item backend\.env.example backend\.env   # defina DEMO_PASSWORD
 npm start
+```
+
+No modo demo, o terminal informa as credenciais de desenvolvedor,
+`professor@localhost.test` e `tecnico@localhost.test`. As contas de professor
+e técnico usam `DEMO_PASSWORD`, salvo quando suas variáveis específicas de
+senha (`DEMO_PROFESSOR_PASSWORD` e `DEMO_TECHNICIAN_PASSWORD`) forem definidas.

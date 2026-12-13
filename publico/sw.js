@@ -1,4 +1,4 @@
-const CACHE_NAME = 'helpdesk-static-v6';
+const CACHE_NAME = 'helpdesk-static-v15';
 
 const SHELL_FILES = [
     '/manifest.webmanifest',
@@ -15,12 +15,14 @@ const SHELL_FILES = [
     '/css/atendimentos.css',
     '/css/conta.css',
     '/css/dashboard.css',
+    '/css/design-tokens.css',
     '/css/layout.css',
 
     '/js/abertura.js',
     '/js/app.js',
     '/js/atendimentos.js',
     '/js/offline-store.js',
+    '/js/offline-status.js',
     '/js/auth.bundle.js',
     '/js/chamados-service.js',
     '/js/push-notifications.js',
@@ -90,22 +92,24 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    event.respondWith(
-        caches.match(request).then((cached) => {
-            if (cached) return cached;
+    // A rede fornece a versão atual em reloads normais; o cache mantém o shell
+    // disponível quando estiver offline e é atualizado após cada resposta válida.
+    event.respondWith((async () => {
+        const cached = await caches.match(request);
 
-            return fetch(request).then((response) => {
-                if (response.ok) {
-                    const copy = response.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-                }
-                return response;
-            }).catch(() => {
-                if (request.mode === 'navigate') {
-                    return caches.match('/login.html');
-                }
-                return Response.error();
-            });
-        })
-    );
+        try {
+            const response = await fetch(request);
+            if (response.ok) {
+                const cache = await caches.open(CACHE_NAME);
+                await cache.put(request, response.clone());
+            }
+            return response;
+        } catch {
+            if (cached) return cached;
+            if (request.mode === 'navigate') {
+                return (await caches.match('/login.html')) || Response.error();
+            }
+            return Response.error();
+        }
+    })());
 });
