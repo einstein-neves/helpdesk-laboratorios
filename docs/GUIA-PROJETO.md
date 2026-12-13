@@ -355,7 +355,7 @@ Responsabilidades originais informadas pela equipe:
 Use branches focadas, commits descritivos e Pull Requests revisados. Antes de
 integrar, confira staged e unstaged separadamente, rode os testes relevantes e
 verifique que nenhum `.env`, senha ou credencial local será enviado. Não use
-`git add .` sem revisar o que será incluído.1. Entre com a conta local do desenvolvedor e abra um chamado.
+`git add .` sem revisar o que será incluído.1. Entre com a conta local do desenvolvedor e abra um chamado.
 2. Atribua o chamado ao tecnico de demonstracao pela fila de atendimentos.
 3. Saia e entre como `tecnico@localhost.test` para acompanhar chamados do
    departamento e atualizar os que estao sob sua responsabilidade.
