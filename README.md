@@ -2,7 +2,7 @@
 
 ## 📌 Sobre o Projeto
 
-O **Help Desk dos Laboratórios** é um sistema de gerenciamento de chamados desenvolvido para funcionar como uma rota integrada ao **Portal dos Professores**, organizando o atendimento técnico entre professores, técnicos de diferentes departamentos (como TI, Elétrica e Patrimônio) e a gestão/coordenação.
+O **Help Desk dos Laboratórios** é um sistema de gerenciamento de chamados desenvolvido para funcionar como uma rota integrada ao **Portal dos Professores**, organizando o atendimento técnico entre professores, técnicos de diferentes departamentos (como TI, Elétrica e Patrimônio) e a gestão/coordenação. O repositório oferece autenticação integrada pelo Supabase e modo demo local. A publicação no Portal do Senac e o SSO dependem de uma integração institucional própria; o modo demo não os substitui.
 
 O projeto nasce da necessidade de substituir relatos informais e desorganizados por uma fila priorizada com SLA, fluxo de status controlado, leitura de documentos via OCR (com extração de tombamento e ordem de serviço), suporte offline e provisionamento de usuários alinhado ao fluxo RH/GTI, reduzindo o repasse manual de chamados pela coordenação.
 
@@ -48,17 +48,27 @@ Todos os 7 integrantes atuam diretamente no código e na evolução do sistema:
 
 ## 🚀 Como Executar
 
+O modo demo roda apenas localmente, mantém dados em memória e não representa
+contas ou chamados reais. Para o fluxo integrado, configure Supabase Auth e
+PostgreSQL; a autenticação do Portal dos Professores/SSO precisa ser integrada
+separadamente.
+
 Requer **Node.js 22** ou superior.
 
 ```powershell
-# 1. Instalar dependências
 npm install --prefix backend
-
-# 2. Configurar variáveis de ambiente (defina DEMO_PASSWORD para rodar localmente sem Supabase)
 Copy-Item backend\.env.example backend\.env
-
-# 3. Iniciar o servidor
+# Preencha DEMO_PASSWORD no backend/.env para usar o modo demo local.
 npm start --prefix backend
+```
 
-# 4. Executar a suíte de testes automatizados (93 testes)
+No modo demo, o terminal informa as credenciais de desenvolvedor,
+`professor@localhost.test` e `tecnico@localhost.test`. As contas de professor
+e técnico usam `DEMO_PASSWORD`, salvo quando suas variáveis específicas de
+senha (`DEMO_PROFESSOR_PASSWORD` e `DEMO_TECHNICIAN_PASSWORD`) forem definidas.
+
+Para executar os testes do backend:
+
+```powershell
 npm test --prefix backend
+```

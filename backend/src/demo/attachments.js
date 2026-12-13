@@ -6,7 +6,7 @@ const { uploadArquivo } = require('../middlewares/upload');
 const anexos = require('../services/attachmentsService');
 const { textoParaBusca } = require('../services/ocr/textPatterns');
 
-module.exports = function criarRotasAnexos({ findTicket, usuario }) {
+module.exports = function criarRotasAnexos({ findTicket, getUser, podeConsultarChamado }) {
  const router = express.Router();
  const lista = [];
  let proximoId = 1;
@@ -16,11 +16,18 @@ module.exports = function criarRotasAnexos({ findTicket, usuario }) {
   return { ...resto };
  }
 
+ function chamadoAutorizado(req, valor) {
+  const ticket = findTicket(valor);
+  if (!podeConsultarChamado(req.user, ticket)) throw fail(404, 'Chamado nao encontrado.');
+  return ticket;
+ }
+
  router.post('/ocr/preview', uploadArquivo, async (req, res) => {
   ok(res, anexos.resumoPreview(await anexos.analisarArquivo(req.file)));
  });
 
  router.get('/attachments/search', (req, res) => {
+  if (!['GESTOR', 'SUPER_ADMIN'].includes(req.user?.perfil)) throw fail(403, 'Sem permissao para esta operacao.');
   const { tombamento, os, q } = req.query;
   const informados = [tombamento, os, q].filter(valor => valor !== undefined);
   if (informados.length !== 1 || typeof informados[0] !== 'string' || !informados[0].trim() || informados[0].length > 100) {
@@ -43,7 +50,7 @@ module.exports = function criarRotasAnexos({ findTicket, usuario }) {
  });
 
  router.post('/tickets/:id/attachments', uploadArquivo, async (req, res) => {
-  const ticket = findTicket(req.params.id);
+  const ticket = chamadoAutorizado(req, req.params.id);
   if (anexos.STATUS_CHAMADO_SEM_ANEXO.includes(ticket.status)) throw fail(409, 'Chamado fechado nao aceita novos anexos.');
   const analise = await anexos.analisarArquivo(req.file);
   const doChamado = lista.filter(anexo => anexo.chamadoId === ticket.id);
@@ -53,8 +60,8 @@ module.exports = function criarRotasAnexos({ findTicket, usuario }) {
   const anexo = {
    id: proximoId++,
    chamadoId: ticket.id,
-   usuarioId: usuario.id,
-   usuarioNome: usuario.nome,
+   usuarioId: getUser(req).id,
+   usuarioNome: getUser(req).nome,
    nomeArquivo: analise.nomeArquivo,
    tipoMime: analise.tipoMime,
    tamanhoBytes: analise.tamanhoBytes,
@@ -79,12 +86,12 @@ module.exports = function criarRotasAnexos({ findTicket, usuario }) {
  });
 
  router.get('/tickets/:id/attachments', (req, res) => {
-  const ticket = findTicket(req.params.id);
+  const ticket = chamadoAutorizado(req, req.params.id);
   ok(res, lista.filter(anexo => anexo.chamadoId === ticket.id).map(publico));
  });
 
  router.get('/tickets/:id/attachments/:attachmentId/download', (req, res) => {
-  const ticket = findTicket(req.params.id);
+  const ticket = chamadoAutorizado(req, req.params.id);
   const anexoId = id(req.params.attachmentId);
   const anexo = lista.find(item => item.id === anexoId && item.chamadoId === ticket.id);
   if (!anexo) throw fail(404, 'Anexo nao encontrado.');

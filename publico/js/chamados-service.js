@@ -1,10 +1,18 @@
 (function () {
  // Centraliza as chamadas HTTP para que as telas compartilhem autenticação e contrato.
  const api = (path, options) => HelpDeskAuth.request(path, options);
+ let sincronizacaoAtual = null;
+
+ async function enfileirar(usuarioId, operacao) {
+    const item = await window.HelpDeskOfflineStore.enfileirar(usuarioId, operacao);
+    await service.publicarEstadoFila();
+    return item;
+ }
  const service = {
   CONFIGURACAO: Object.freeze({usarApi:true,baseApi:'/api'}), tecnicoAtual:null,
   async iniciar() {
     service.tecnicoAtual = await HelpDeskAuth.requireUser();
+    await service.publicarEstadoFila();
 
     if (navigator.onLine) {
         service.sincronizarFila().catch(() => {});
@@ -41,22 +49,71 @@
     }
 },
 
+async publicarEstadoFila(sincronizando = false, filaAtual = null) {
+    if (!service.tecnicoAtual) return null;
+    try {
+        const fila = filaAtual || await window.HelpDeskOfflineStore.listarFila(service.tecnicoAtual.id);
+        const itens = fila.map(item => ({
+            id: item.id,
+            tipo: item.tipo,
+            estado: item.estado || 'PENDENTE',
+            criadoEm: item.criadoEm,
+            tentativas: item.tentativas || 0,
+            titulo: item.payload?.titulo || '',
+            erro: item.ultimoErro || ''
+        }));
+        const detalhe = {
+            conectado: navigator.onLine,
+            sincronizando,
+            total: itens.length,
+            pendentes: itens.filter(item => item.estado !== 'ERRO').length,
+            falhas: itens.filter(item => item.estado === 'ERRO').length,
+            itens
+        };
+        window.dispatchEvent(new CustomEvent('helpdesk:offline-queue', { detail: detalhe }));
+        return detalhe;
+    } catch (error) {
+        const detalhe = { conectado: navigator.onLine, sincronizando: false, indisponivel: true, erro: error.message };
+        window.dispatchEvent(new CustomEvent('helpdesk:offline-queue', { detail: detalhe }));
+        return detalhe;
+    }
+},
+
 async sincronizarFila() {
+    if (sincronizacaoAtual) return sincronizacaoAtual;
+    sincronizacaoAtual = (async () => {
     if (!service.tecnicoAtual || !navigator.onLine) {
+        await service.publicarEstadoFila();
         return 0;
     }
 
     const usuarioId = service.tecnicoAtual.id;
     const itens = await window.HelpDeskOfflineStore.listarFila(usuarioId);
+    await service.publicarEstadoFila(true, itens);
     let sincronizados = 0;
+    const anexosSincronizados = [];
 
-    for (const item of itens) {
+    for (const item of itens.filter(item => item.estado !== 'ERRO')) {
         try {
             if (item.tipo === 'CRIAR_CHAMADO') {
-    await api('/tickets', {
+    const chamado = await api('/tickets', {
         method: 'POST',
         body: JSON.stringify(item.payload),
     });
+    if (item.arquivo) {
+        item.tipo = 'ENVIAR_ANEXO';
+        item.ticketId = chamado.id;
+        delete item.payload;
+        delete item.clientRequestId;
+        await window.HelpDeskOfflineStore.atualizarItemFila(item);
+        const dados = new FormData();
+        dados.append('arquivo', item.arquivo, item.arquivo.name);
+        const anexo = await api('/tickets/' + chamado.id + '/attachments', {
+            method: 'POST',
+            body: dados,
+        });
+        anexosSincronizados.push(anexo);
+    }
 } else if (item.tipo === 'ATUALIZAR_STATUS') {
     await api('/tickets/' + item.ticketId + '/status', {
         method: 'PATCH',
@@ -72,6 +129,17 @@ async sincronizarFila() {
         method: 'PATCH',
         body: JSON.stringify(item.payload),
     });
+} else if (item.tipo === 'ENVIAR_ANEXO') {
+    if (!item.ticketId) {
+        throw new Error('O chamado vinculado ao anexo ainda não foi sincronizado.');
+    }
+    const dados = new FormData();
+    dados.append('arquivo', item.arquivo, item.arquivo.name);
+    const anexo = await api('/tickets/' + item.ticketId + '/attachments', {
+        method: 'POST',
+        body: dados,
+    });
+    anexosSincronizados.push(anexo);
 } else {
     throw new Error('Tipo de operacao ainda nao suportado.');
 }
@@ -94,11 +162,33 @@ async sincronizarFila() {
 
     if (sincronizados > 0) {
         window.dispatchEvent(new CustomEvent('helpdesk:offline-sync', {
-            detail: { sincronizados },
+            detail: { sincronizados, anexosSincronizados },
         }));
     }
 
     return sincronizados;
+    })();
+    try {
+        return await sincronizacaoAtual;
+    } finally {
+        sincronizacaoAtual = null;
+        await service.publicarEstadoFila();
+    }
+},
+
+async tentarSincronizarFalhas() {
+    if (!service.tecnicoAtual || !navigator.onLine) {
+        await service.publicarEstadoFila();
+        return 0;
+    }
+    const itens = await window.HelpDeskOfflineStore.listarFila(service.tecnicoAtual.id);
+    for (const item of itens.filter(item => item.estado === 'ERRO')) {
+        item.estado = 'PENDENTE';
+        delete item.ultimoErro;
+        await window.HelpDeskOfflineStore.atualizarItemFila(item);
+    }
+    await service.publicarEstadoFila();
+    return service.sincronizarFila();
 },
 
   async buscarChamado(id) {
@@ -135,7 +225,7 @@ async sincronizarFila() {
     }
 },
 
-  async criarChamado(body) {
+  async criarChamado(body, arquivo) {
     const payload = {
         ...body,
         clientRequestId: body.clientRequestId || crypto.randomUUID(),
@@ -153,10 +243,11 @@ async sincronizarFila() {
             throw erro;
         }
 
-        await window.HelpDeskOfflineStore.enfileirar(service.tecnicoAtual.id, {
+        await enfileirar(service.tecnicoAtual.id, {
             tipo: 'CRIAR_CHAMADO',
             clientRequestId: payload.clientRequestId,
             payload,
+            arquivo: arquivo || null,
         });
 
         return {
@@ -168,6 +259,35 @@ async sincronizarFila() {
         };
     }
 },
+  async analisarAnexo(arquivo) {
+    const dados = new FormData();
+    dados.append('arquivo', arquivo, arquivo.name);
+    return api('/ocr/preview', { method: 'POST', body: dados });
+  },
+  async enviarAnexo(chamado, arquivo) {
+    if (chamado.pendenteOffline) {
+        throw new Error('O anexo do chamado offline deve ser enviado junto com a criação.');
+    }
+
+    const dados = new FormData();
+    dados.append('arquivo', arquivo, arquivo.name);
+    try {
+        return await api('/tickets/' + chamado.id + '/attachments', {
+            method: 'POST',
+            body: dados,
+        });
+    } catch (erro) {
+        const falhaDeRede = !navigator.onLine || erro instanceof TypeError;
+        if (!falhaDeRede || !service.tecnicoAtual) throw erro;
+
+        await enfileirar(service.tecnicoAtual.id, {
+            tipo: 'ENVIAR_ANEXO',
+            ticketId: chamado.id,
+            arquivo,
+        });
+        return { pendenteOffline: true };
+    }
+  },
   async atribuirChamado(id, tecnicoId) {
     const payload = { tecnicoId, clientOperationId: crypto.randomUUID() };
     try {
@@ -184,7 +304,7 @@ async sincronizarFila() {
         const tecnico = tecnicos.find((item) => String(item.id) === String(tecnicoId));
         if (!tecnico) throw new Error('Técnico não está salvo neste dispositivo. Conecte-se antes para carregar a lista.');
 
-        await window.HelpDeskOfflineStore.enfileirar(service.tecnicoAtual.id, {
+        await enfileirar(service.tecnicoAtual.id, {
             tipo: 'ATRIBUIR_TECNICO', ticketId: id, clientOperationId: payload.clientOperationId, payload,
         });
         await window.HelpDeskOfflineStore.atualizarChamado(service.tecnicoAtual.id, id, {
@@ -209,7 +329,7 @@ async sincronizarFila() {
         if (!departamento) throw new Error('Departamento não está salvo neste dispositivo. Conecte-se antes para carregar a lista.');
         const chamado = await service.buscarChamado(id);
 
-        await window.HelpDeskOfflineStore.enfileirar(service.tecnicoAtual.id, {
+        await enfileirar(service.tecnicoAtual.id, {
             tipo: 'CLASSIFICAR_CHAMADO', ticketId: id, clientOperationId: payload.clientOperationId, payload,
         });
         await window.HelpDeskOfflineStore.atualizarChamado(service.tecnicoAtual.id, id, {
@@ -238,7 +358,7 @@ async sincronizarFila() {
             throw erro;
         }
 
-        await window.HelpDeskOfflineStore.enfileirar(service.tecnicoAtual.id, {
+        await enfileirar(service.tecnicoAtual.id, {
             tipo: 'ATUALIZAR_STATUS',
             ticketId: id,
             clientOperationId: payload.clientOperationId,
@@ -293,6 +413,9 @@ async listarDepartamentos() {
 
 window.addEventListener('online', () => {
     service.sincronizarFila().catch(() => {});
+});
+window.addEventListener('offline', () => {
+    service.publicarEstadoFila();
 });
 
  window.ChamadosService=service;

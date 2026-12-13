@@ -5,7 +5,8 @@ const { getSupabaseConfig } = require('../config/supabase');
 const { exigirUsuario, permitir } = require('../middlewares/auth');
 const { PERFIS } = require('../config/permissions');
 const { ok, fail, id, text } = require('../utils/http');
-// Cria o perfil local a partir da identidade já verificada; perfil não vem do cliente.
+// Primeiro acesso integrado: cria o perfil PROFESSOR a partir da identidade
+// verificada pelo middleware. Nome, perfil e identidade não são promovidos pelo cliente.
 router.post('/me', async (req, res) => {
  const nome = text(req.body?.nome, 'Nome', 150);
  if (req.user) return ok(res, req.user);

@@ -6,7 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Acesse o Help Desk dos Laboratórios para abrir chamados e acompanhar o suporte.">
     <title>Entrar | Help Desk</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/conta.css">
+    <link rel="stylesheet" href="css/design-tokens.css">
 </head>
 <body class="pagina-login">
     <header class="cabecalho-login">
@@ -19,8 +23,8 @@
     <main class="layout-login">
         <section class="apresentacao-login" aria-labelledby="titulo-apresentacao">
             <p class="rotulo-login"><span aria-hidden="true"></span> Central de suporte</p>
-            <h1 id="titulo-apresentacao">A tecnologia dos laboratórios, sempre em boas mãos.</h1>
-            <p class="texto-apresentacao">Um só lugar para solicitar suporte, acompanhar cada atendimento e manter tudo funcionando para as próximas aulas.</p>
+            <h1 id="titulo-apresentacao">Suporte técnico para laboratórios e salas de aula.</h1>
+            <p class="texto-apresentacao">Registre problemas com equipamentos, rede, softwares e infraestrutura. Acompanhe cada chamado e veja o andamento do atendimento em um só lugar.</p>
             <ul class="beneficios-login">
                 <li><span aria-hidden="true">01</span> Chamados organizados por prioridade</li>
                 <li><span aria-hidden="true">02</span> Acompanhamento claro de cada etapa</li>
@@ -37,7 +41,7 @@
                 <p>Acesse sua conta para continuar.</p>
             </div>
             <h2 id="titulo">Entre na sua conta</h2>
-            <p class="descricao-cartao-login">Use suas credenciais para abrir e acompanhar chamados.</p>
+            <p class="descricao-cartao-login" id="descricaoAcesso">Use sua conta cadastrada ou recebida por convite para abrir e acompanhar chamados.</p>
             <form id="formLogin">
                 <label id="campoNome" hidden>Nome completo<input id="nome" autocomplete="name" maxlength="150"></label>
                 <label>E-mail<input id="email" type="email" autocomplete="email" maxlength="254" required></label>
@@ -46,7 +50,8 @@
             </form>
             <p id="mensagem" role="status" aria-live="polite"></p>
             <button id="alternar" class="secundario" type="button">Criar uma conta</button>
-            <p class="ajuda">Contas novas começam como solicitante. A equipe administra as permissões.</p>
+            <button id="alternarDemo" class="secundario" type="button" hidden>Usar conta de professor solicitante</button>
+            <p class="ajuda" id="ajudaAcesso">O cadastro integrado cria uma conta pelo Supabase Auth. A equipe recebe acesso por convite administrativo; a integração com o portal do Senac/SSO é configurada separadamente.</p>
             <p class="rodape-cartao-login"><span aria-hidden="true">●</span> Ambiente protegido da equipe</p>
         </section>
     </main>

@@ -5,6 +5,8 @@ process.env.NODE_ENV = 'development';
 process.env.DEMO_MODE = 'true';
 process.env.DEMO_EMAIL = 'demo@localhost.test';
 process.env.DEMO_PASSWORD = 'test-demo-password-long-enough';
+process.env.DEMO_PROFESSOR_PASSWORD = 'test-professor-demo-password';
+process.env.DEMO_TECHNICIAN_PASSWORD = 'test-technician-demo-password';
 
 const server = require('../src/app').listen(0, '127.0.0.1');
 
@@ -43,6 +45,22 @@ assert.deepEqual((await config.json()).data, { mode: 'demo', demoEmail: process.
  assert.notEqual(session.access_token, process.env.DEMO_PASSWORD);
  assert.equal((await request('/tickets')).status, 401);
  assert.equal((await request('/users/me', session.access_token)).status, 200);
+});
+
+test('modo demo oferece departamentos de demonstração para equipes distintas', async () => {
+ const login = await request('/login', null, {
+  method: 'POST',
+  body: JSON.stringify({ email: process.env.DEMO_EMAIL, senha: process.env.DEMO_PASSWORD })
+ });
+ const token = (await login.json()).data.session.access_token;
+ const response = await request('/departments', token);
+ assert.equal(response.status, 200);
+ const departments = (await response.json()).data;
+ const names = new Set(departments.map(department => department.nome));
+ for (const name of ['Departamento de demonstração', 'TI e Laboratórios', 'Manutenção Predial', 'Elétrica', 'Segurança']) {
+  assert.ok(names.has(name), `Departamento de demonstração ausente: ${name}`);
+ }
+ assert.equal(departments.find(department => department.id === 1).nome, 'Departamento de demonstração');
 });
 
 test('demo permite abrir, atribuir, transicionar e consultar histórico', async () => {
@@ -120,6 +138,63 @@ test('demo permite abrir, atribuir, transicionar e consultar histórico', async 
  const history = await request('/tickets/' + ticket.id + '/history', token);
  assert.equal(history.status, 200);
  assert.equal((await history.json()).data.length, 5);
+});
+
+test('demo oferece contas isoladas de professor e técnico', async () => {
+ const login = await request('/login', null, {
+  method: 'POST',
+  body: JSON.stringify({
+   email: 'professor@localhost.test',
+   senha: process.env.DEMO_PROFESSOR_PASSWORD
+  })
+ });
+ assert.equal(login.status, 200);
+ const token = (await login.json()).data.session.access_token;
+ const profile = await request('/users/me', token);
+ assert.equal((await profile.json()).data.perfil, 'PROFESSOR');
+ assert.equal((await request('/tickets/1042', token)).status, 404);
+
+ const opened = await request('/tickets', token, {
+  method: 'POST',
+  body: JSON.stringify({
+   titulo: 'Chamado do professor demo',
+   descricao: 'Teste local do fluxo de solicitante.',
+   laboratorio: 'Laboratório de demonstração',
+   departmentId: 1,
+   categoria: 'Rede',
+   prioridade: 'MEDIA',
+   nivelSla: 'P3'
+  })
+ });
+ assert.equal(opened.status, 201);
+ const ticket = (await opened.json()).data;
+ assert.equal(ticket.solicitanteId, 3);
+ assert.equal((await request('/tickets/' + ticket.id, token)).status, 200);
+ assert.equal((await request('/departments', token, {
+  method: 'POST', body: JSON.stringify({ nome: 'Não autorizado' })
+ })).status, 403);
+ assert.equal((await request('/tickets/1042/status', token, {
+  method: 'PATCH', body: JSON.stringify({ status: 'EM_ATENDIMENTO' })
+ })).status, 403);
+
+ const wrongTechnicianPassword = await request('/login', null, {
+  method: 'POST', body: JSON.stringify({ email: 'tecnico@localhost.test', senha: process.env.DEMO_PASSWORD })
+ });
+ assert.equal(wrongTechnicianPassword.status, 401);
+ const technicianLogin = await request('/login', null, {
+  method: 'POST', body: JSON.stringify({ email: 'tecnico@localhost.test', senha: process.env.DEMO_TECHNICIAN_PASSWORD })
+ });
+ assert.equal(technicianLogin.status, 200);
+ const technicianToken = (await technicianLogin.json()).data.session.access_token;
+ const technicianProfile = await request('/users/me', technicianToken);
+ assert.equal((await technicianProfile.json()).data.perfil, 'TECNICO');
+ const technicianDepartments = await request('/departments', technicianToken);
+ const departmentNames = new Set((await technicianDepartments.json()).data.map(department => department.nome));
+ for (const name of [
+  'Departamento de demonstração', 'TI e Laboratórios', 'Manutenção Predial', 'Elétrica', 'Segurança'
+ ]) assert.ok(departmentNames.has(name), `Departamento demo ausente para técnico: ${name}`);
+ const technicianTickets = await request('/tickets', technicianToken);
+ assert.ok((await technicianTickets.json()).data.some(ticket => ticket.id === 1030));
 });
 
 test('modo demo falha fechado fora de development', () => {

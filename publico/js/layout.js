@@ -58,9 +58,14 @@
     // Preenche a conta conectada, libera os itens restritos ao perfil e liga o botão "Sair".
     function definirUsuario(usuario, { sair } = {}) {
         montar();
+        const perfilSolicitante = usuario.perfil === 'PROFESSOR';
         barra.querySelectorAll('[data-perfil]').forEach((link) => {
             link.hidden = link.dataset.perfil !== usuario.perfil;
         });
+        const dashboard = barra.querySelector('[data-item="dashboard"]');
+        if (dashboard) dashboard.hidden = perfilSolicitante;
+        const atendimentos = barra.querySelector('[data-item="atendimentos"] span');
+        if (atendimentos) atendimentos.textContent = perfilSolicitante ? 'Meus chamados' : 'Atendimentos';
         const bloco = barra.querySelector('.hd-usuario');
         bloco.querySelector('.hd-avatar').textContent = iniciais(usuario.nome);
         bloco.querySelector('strong').textContent = usuario.nome;
