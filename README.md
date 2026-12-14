@@ -8,17 +8,15 @@ O projeto nasce da necessidade de substituir relatos informais e desorganizados 
 
 ## 👥 Equipe e Divisão de Responsabilidades
 
-Todos os 7 integrantes atuam diretamente no código e na evolução do sistema:
+Os 5 integrantes atuam diretamente no código e na evolução do sistema:
 
 | Integrante | Responsabilidade |
 |---|---|
 | **1. Einstein** | Liderança técnica, arquitetura, integração com o Portal dos Professores, regras de SLA/transições de status e integração dos módulos. |
-| **2. Arthur** | Front-end (`publico/`): fluxo dentro do Portal dos Professores, tela de abertura de chamados e interface de envio/visualização de PDF com OCR. |
-| **3. Guilherme** | Front-end (`publico/`): fila de atendimentos, transições/solução obrigatória, dashboard/visão da coordenação e testes. |
-| **4. Davi** | Back-end e gestão de acesso: cadastro/provisionamento de usuários (RH/GTI → Portal), perfis (Professor, Técnico, Super Admin/RH) e roteamento por departamento. |
-| **5. Alexcia** | Banco de dados (`backend/database/`): schema, migrations, seeds e consultas/regras de persistência para SLA, departamentos e chamados. |
-| **6. Hilccer** | Back-end de OCR: upload e extração de texto de PDFs/documentos enviados nos chamados. |
-| **7. Matheus** | Modo offline e sincronização: cache/fila local para operação sem conexão e sincronização com o backend. |
+| **2. Davi** | Back-end e gestão de acesso: cadastro/provisionamento de usuários (RH/GTI → Portal), perfis (Professor, Técnico, Super Admin/RH) e roteamento por departamento. |
+| **3. Alexcia** | Banco de dados (`backend/database/`): schema, migrations, seeds e consultas/regras de persistência para SLA, departamentos e chamados. |
+| **4. Hilccer** | Back-end de OCR: upload e extração de texto de PDFs/documentos enviados nos chamados. |
+| **5. Matheus** | Modo offline e sincronização: cache/fila local para operação sem conexão e sincronização com o backend. |
 
 ## ⚙️ Funcionalidades do Sistema
 

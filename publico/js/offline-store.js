@@ -2,7 +2,7 @@
     'use strict';
 
     const DB_NAME = 'helpdesk-offline';
-    const DB_VERSION = 1;
+    const DB_VERSION = 3;
     const CHAMADOS = 'chamados';
     const FILA = 'fila';
 
