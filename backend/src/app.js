@@ -26,7 +26,7 @@ app.get('/api/config', (req,res) => {
  const config = demo.isDemoMode()
   ? demo.getPublicConfig()
   : require('./config/supabase').getPublicSupabaseConfig();
- require('./utils/http').ok(res,config);
+ require('./utils/http').ok(res,{...config,vapidPublicKey:process.env.VAPID_PUBLIC_KEY || ''});
 });
 app.get('/api/health', (req,res) => {
  require('./utils/http').ok(res,{status:'ok'});

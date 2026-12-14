@@ -67,7 +67,7 @@ senha novamente. O modo demo:
   a porta 80. Se `PORT` tiver outro valor, use a URL informada pelo servidor;
 - só inicia com `NODE_ENV=development`;
 - vincula o servidor a `127.0.0.1`;
-- usa o perfil `ADMIN` de demonstração e um técnico fictício;
+- usa o perfil `SUPER_ADMIN` de demonstração e um técnico fictício;
 - oferece dados de exemplo e o fluxo de abertura, atribuição, status e histórico;
 - não acessa Supabase ou PostgreSQL;
 - perde alterações e sessões quando o processo reinicia.
@@ -92,7 +92,8 @@ DB_SSL_CA_PATH=certs/supabase-ca.crt
 Use os valores do painel do projeto. Caracteres especiais da senha do banco
 precisam de percent-encoding na URI. Não coloque credenciais no frontend,
 documentação versionada, logs ou commits. `SUPABASE_SECRET_KEY` não é
-necessária para login e não deve ser publicada.
+necessária para login, mas é exigida somente no backend para provisionamento
+administrativo e nunca deve ser publicada.
 
 Instalação e inicialização do backend:
 
@@ -145,17 +146,17 @@ alterações, confira `git status` e `git check-ignore`.
 4. O SDK do navegador instala e renova a sessão.
 5. O backend valida o access token e consulta o perfil ativo no PostgreSQL.
    `POST /api/users/me` completa o perfil local; seu papel inicial é
-   `SOLICITANTE`.
+   `PROFESSOR`.
 
 As senhas não são armazenadas em `public.users`. Perfil e identidade não são
 aceitos dos metadados modificáveis nem do corpo de cadastro. Logout remove a
 sessão local do navegador.
 
-| Operação | SOLICITANTE | ATENDENTE | TÉCNICO | ADMIN |
+| Operação | PROFESSOR | GESTOR | TÉCNICO | SUPER_ADMIN |
 |---|---:|---:|---:|---:|
 | Abrir chamado | Sim | Sim | Sim | Sim |
-| Consultar chamados | Próprios | Todos | Próprios, atribuídos e fila aberta | Todos |
-| Atribuir chamado aberto | Não | A técnico ativo | Somente a si | A técnico ativo |
+| Consultar chamados | Próprios | Todos | Atribuídos e fila aberta | Todos |
+| Atribuir chamado aberto | Não | A técnico ativo | Não | A técnico ativo |
 | Alterar status | Não | Não | Atribuídos a si | Todos |
 | Gerenciar usuários | Não | Não | Não | Sim |
 
@@ -186,18 +187,38 @@ da API retornam JSON 404, não HTML. Datas são ISO 8601.
 | POST | `/api/login` | Pública; autenticação |
 | POST / GET | `/api/users/me` | Perfil local da sessão autenticada |
 | GET | `/api/auth/me` | Alias do perfil atual |
-| GET | `/api/users` | Admin; lista paginada |
-| GET | `/api/users/technicians` | Atendente/Admin; técnicos ativos |
-| PATCH | `/api/users/:id` | Admin; altera perfil ou situação |
+| POST | `/api/users` | SUPER_ADMIN; convida PROFESSOR, TECNICO ou GESTOR via Supabase |
+| GET | `/api/users` | SUPER_ADMIN; lista paginada |
+| GET | `/api/users/technicians` | GESTOR/SUPER_ADMIN; técnicos ativos |
+| PATCH | `/api/users/:id` | SUPER_ADMIN; altera perfil ou situação |
 | POST | `/api/tickets` | Abre chamado |
 | GET | `/api/tickets?offset=0` | Lista até 50 chamados autorizados |
 | GET | `/api/tickets/:id` | Consulta chamado autorizado |
 | PATCH | `/api/tickets/:id/assign` | Atribui técnico a chamado aberto |
+| PATCH | `/api/tickets/:id/department` | SUPER_ADMIN; classifica chamado legado sem departamento |
 | PATCH | `/api/tickets/:id/status` | Atualiza status |
 | GET | `/api/tickets/:id/history` | Consulta histórico autorizado |
 
 No modo demo, o login e as rotas protegidas usam dados em memória e mantêm o
 mesmo formato básico de resposta. A tela de cadastro de contas fica oculta.
+
+### Cadastro inicial de departamentos e classificação de chamados antigos
+
+Departamentos são cadastrados dinamicamente por um SUPER_ADMIN; nenhuma lista
+de nomes é pré-criada pelo sistema. Após autenticar, use `POST /api/departments`
+com `{ "nome": "..." }`. Associe técnicos com
+`PUT /api/departments/{departmentId}/technicians/{userId}`. A mesma API funciona
+no modo demo (as alterações ficam apenas na memória e são perdidas ao reiniciar).
+Em instalações integradas, aplique primeiro as migrations versionadas ou o
+schema de instalação apropriado; a API não aplica migrations automaticamente.
+
+Para classificar um chamado antigo, consulte os departamentos ativos e envie
+`PATCH /api/tickets/{ticketId}/department` com `{ "departmentId": 1 }` usando
+uma sessão SUPER_ADMIN. Só chamados sem departamento são aceitos; o backend
+valida o chamado e o departamento ativo dentro de uma transação. O esquema
+atual de `ticket_history` registra transições de status e exige status anterior
+e novo, então não representa classificação sem inventar uma transição. A
+operação atualiza a data do chamado, mas não cria um evento de status fictício.
 
 ## 7. Chamados, SLA, status e histórico
 

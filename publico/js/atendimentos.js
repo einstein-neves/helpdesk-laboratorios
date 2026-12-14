@@ -38,6 +38,7 @@
         detalheDescricao: document.querySelector("#detalheDescricao"),
         detalheLaboratorio: document.querySelector("#detalheLaboratorio"),
         detalheCategoria: document.querySelector("#detalheCategoria"),
+        detalheDepartamento: document.querySelector("#detalheDepartamento"),
         detalheSolicitante: document.querySelector("#detalheSolicitante"),
         detalheData: document.querySelector("#detalheData"),
         detalheTecnico: document.querySelector("#detalheTecnico"),
@@ -220,6 +221,7 @@
             elementos.detalheDescricao.textContent = chamado.descricao;
             elementos.detalheLaboratorio.textContent = chamado.laboratorio;
             elementos.detalheCategoria.textContent = chamado.categoria;
+            elementos.detalheDepartamento.textContent = chamado.departmentName || "Não informado";
             elementos.detalheSolicitante.textContent = chamado.solicitanteNome || `Usuário #${chamado.solicitanteId}`;
             elementos.detalheData.textContent = formatarData(chamado.dataAbertura);
             elementos.detalheTecnico.textContent = chamado.tecnicoNome || "Aguardando atribuição";
@@ -290,6 +292,17 @@
         elementos.botaoAtualizar.addEventListener("click", () => carregarChamados(true));
         elementos.fecharModal.addEventListener("click", () => elementos.modal.close());
         elementos.botaoAssumir.addEventListener("click", assumirChamado);
+        document.querySelector('#classificarChamado').addEventListener('click', async (event) => {
+            const button=event.currentTarget; button.disabled=true;
+            try {
+                const resultado = await ChamadosService.classificarChamado(estado.chamadoSelecionadoId, Number(document.querySelector('#departamentoDestino').value));
+                await carregarChamados(); await abrirDetalhes(estado.chamadoSelecionadoId);
+                mostrarToast(resultado?.pendenteOffline
+                    ? 'Classificação salva neste dispositivo. Será enviada quando a conexão voltar.'
+                    : 'Chamado classificado.', 'sucesso');
+            } catch(error) { mostrarToast(error.message,'erro'); }
+            finally { button.disabled=false; }
+        });
         elementos.modal.addEventListener("click", (evento) => {
             if (evento.target === elementos.modal) elementos.modal.close();
         });
@@ -298,7 +311,8 @@
     async function iniciar() {
         const tecnico = await window.ChamadosService.iniciar();
         HelpDeskAuth.navigation(tecnico);
-        if (tecnico.perfil === 'SOLICITANTE') {
+        window.HelpDeskPushNotifications?.iniciar(tecnico);
+        if (tecnico.perfil === 'PROFESSOR') {
             estado.fila = 'todos';
             elementos.abas.forEach(aba => {
                 aba.hidden = aba.dataset.fila !== 'todos';
@@ -326,7 +340,7 @@
         const statuses = transicoes[chamado.status] || [];
         document.querySelector('#controlesAtendimento').hidden = !(
             statuses.length
-            && (user.perfil === 'ADMIN' || (user.perfil === 'TECNICO' && chamado.tecnicoId === user.id))
+            && (user.perfil === 'SUPER_ADMIN' || (user.perfil === 'TECNICO' && chamado.tecnicoId === user.id))
         );
 
         const select = document.querySelector('#novoStatus');
@@ -339,22 +353,36 @@
         }
 
         document.querySelector('#observacaoStatus').value = '';
-        const atribuir = ['ATENDENTE', 'ADMIN'].includes(user.perfil)
+        const atribuir = ['GESTOR', 'SUPER_ADMIN'].includes(user.perfil)
             && chamado.status === 'ABERTO'
             && chamado.tecnicoId === null;
         document.querySelector('#controlesAtribuicao').hidden = !atribuir;
+        const classificar = user.perfil==='SUPER_ADMIN' && chamado.departmentId==null;
+        const classificacao=document.querySelector('#controlesClassificacao');
+        classificacao.hidden=!classificar;
+        if(classificar){
+            const select=document.querySelector('#departamentoDestino');select.replaceChildren();
+            const departments=await ChamadosService.listarDepartamentos();
+            for(const department of departments){const option=document.createElement('option');option.value=department.id;option.textContent=department.nome;select.append(option);}
+            document.querySelector('#classificarChamado').disabled=!departments.length;
+        }
 
         if (atribuir) {
             const target = document.querySelector('#tecnicoDestino');
             target.replaceChildren();
-            const tecnicos = await ChamadosService.listarTecnicos();
-            for (const tecnico of tecnicos) {
-                const option = document.createElement('option');
-                option.value = tecnico.id;
-                option.textContent = tecnico.nome;
-                target.append(option);
+            if (!chamado.departmentId) {
+                elementos.mensagemAtribuicao.textContent = 'Este chamado antigo ainda não tem departamento. Solicite a classificação antes de atribuir um técnico.';
+                document.querySelector('#atribuirTecnico').disabled = true;
+            } else {
+                const tecnicos = await ChamadosService.listarTecnicos(chamado.departmentId);
+                for (const tecnico of tecnicos) {
+                    const option = document.createElement('option');
+                    option.value = tecnico.id;
+                    option.textContent = tecnico.nome;
+                    target.append(option);
+                }
+                document.querySelector('#atribuirTecnico').disabled = !tecnicos.length;
             }
-            document.querySelector('#atribuirTecnico').disabled = !tecnicos.length;
         }
 
         const history = document.querySelector('#historicoChamado');
@@ -376,17 +404,47 @@
     }
 
     document.querySelector('#salvarStatus').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+
+    try {
+        const resultado = await ChamadosService.atualizarStatus(
+            estado.chamadoSelecionadoId,
+            document.querySelector('#novoStatus').value,
+            document.querySelector('#observacaoStatus').value.trim()
+        );
+
+        await carregarChamados();
+        await abrirDetalhes(estado.chamadoSelecionadoId);
+
+        if (resultado?.pendenteOffline) {
+            mostrarToast(
+                'Status salvo neste dispositivo. Será enviado quando a conexão voltar.',
+                'sucesso'
+            );
+        } else {
+            mostrarToast('Status atualizado.', 'sucesso');
+        }
+    } catch (error) {
+        mostrarToast(error.message, 'erro');
+    } finally {
+        button.disabled = false;
+    }
+});
+
+    document.querySelector('#atribuirTecnico').addEventListener('click', async (event) => {
         const button = event.currentTarget;
         button.disabled = true;
         try {
-            await ChamadosService.atualizarStatus(
+            const resultado = await ChamadosService.atribuirChamado(
                 estado.chamadoSelecionadoId,
-                document.querySelector('#novoStatus').value,
-                document.querySelector('#observacaoStatus').value.trim()
+                Number(document.querySelector('#tecnicoDestino').value)
             );
             await carregarChamados();
             await abrirDetalhes(estado.chamadoSelecionadoId);
-            mostrarToast('Status atualizado.', 'sucesso');
+            mostrarToast(resultado?.pendenteOffline
+                ? 'Atribuição salva neste dispositivo. Será enviada quando a conexão voltar.'
+                : 'Técnico atribuído.', 'sucesso');
         } catch (error) {
             mostrarToast(error.message, 'erro');
         } finally {
@@ -394,23 +452,22 @@
         }
     });
 
-    document.querySelector('#atribuirTecnico').addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            await ChamadosService.atribuirChamado(
-                estado.chamadoSelecionadoId,
-                Number(document.querySelector('#tecnicoDestino').value)
-            );
-            await carregarChamados();
-            await abrirDetalhes(estado.chamadoSelecionadoId);
-            mostrarToast('Técnico atribuído.', 'sucesso');
-        } catch (error) {
-            mostrarToast(error.message, 'erro');
-        } finally {
-            button.disabled = false;
-        }
-    });
+window.addEventListener('helpdesk:offline-sync', async (event) => {
+    const total = event.detail?.sincronizados || 0;
+    if (!total) return;
+
+    await carregarChamados();
+
+    if (estado.chamadoSelecionadoId) {
+        await abrirDetalhes(estado.chamadoSelecionadoId);
+    }
+
+    const texto = total === 1
+        ? 'operação pendente foi sincronizada.'
+        : 'operações pendentes foram sincronizadas.';
+
+    mostrarToast(`${total} ${texto}`, 'sucesso');
+});
 
     iniciar().catch((error) => {
         elementos.estadoCarregando.hidden = true;

@@ -2,6 +2,7 @@
     const form = document.querySelector('#formChamado');
     const message = document.querySelector('#mensagem');
     const submit = form.querySelector('[type=submit]');
+    const departmentSelect = document.querySelector('#departamento');
     let user;
 
     submit.disabled = true;
@@ -36,13 +37,14 @@
         const body = {
             titulo: document.querySelector('#titulo').value.trim(),
             descricao: document.querySelector('#descricao').value.trim(),
+            departmentId: departmentSelect.value,
             laboratorio: document.querySelector('#laboratorio').value,
             categoria: document.querySelector('#categoria').value,
             prioridade: prioridades[nivelSla],
             nivelSla,
         };
 
-        if (!body.titulo || !body.descricao || !body.laboratorio || !body.categoria || !body.prioridade) {
+        if (!body.titulo || !body.descricao || !body.departmentId || !body.laboratorio || !body.categoria || !body.prioridade) {
             message.textContent = 'Preencha todos os campos.';
             return;
         }
@@ -50,8 +52,12 @@
         submit.disabled = true;
         try {
             const ticket = await ChamadosService.criarChamado(body);
-            message.textContent = 'Chamado #' + ticket.id + ' aberto! Prazo: '
-                + new Date(ticket.prazoSla).toLocaleString('pt-BR');
+            if (ticket.pendenteOffline) {
+    message.textContent = 'Chamado salvo neste dispositivo. Ele será enviado ao servidor quando a conexão voltar.';
+} else {
+    message.textContent = 'Chamado #' + ticket.id + ' aberto! Prazo: '
+        + new Date(ticket.prazoSla).toLocaleString('pt-BR');
+}
             message.className = 'ok';
             form.reset();
             document.querySelector('#solicitante').value = user.nome;
@@ -69,10 +75,31 @@
         }
     });
 
+window.addEventListener('helpdesk:offline-sync', (event) => {
+    const quantidade = event.detail?.sincronizados || 0;
+    if (!quantidade) return;
+
+    const chamados = quantidade === 1 ? 'chamado foi sincronizado.' : 'chamados foram sincronizados.';
+    message.textContent = `${quantidade} ${chamados}`;
+    message.className = 'ok';
+
+    if (user) {
+        renderRecent().catch(() => {});
+    }
+});
+
     (async () => {
         try {
             user = await ChamadosService.iniciar();
             HelpDeskAuth.navigation(user);
+            const departments = await ChamadosService.listarDepartamentos();
+            departmentSelect.replaceChildren(new Option('Escolha...', ''));
+            for (const department of departments) departmentSelect.add(new Option(department.nome, department.id));
+            if (!departments.length) {
+                departmentSelect.replaceChildren(new Option('Nenhum departamento ativo cadastrado', ''));
+                message.textContent = 'Peça ao Super Admin para cadastrar um departamento.';
+                return;
+            }
             const input = document.querySelector('#solicitante');
             input.value = user.nome;
             input.readOnly = true;

@@ -13,7 +13,7 @@ const statusValidos = [
 async function atualizarStatus(req, res) {
     try {
         const chamadoId = Number(req.params.id);
-        const { status, observacao } = req.body || {};
+        const { status, observacao, clientOperationId } = req.body || {};
 
         // Verifica se o ID é válido.
         if (!Number.isInteger(chamadoId) || chamadoId <= 0) {
@@ -42,6 +42,16 @@ async function atualizarStatus(req, res) {
                 data: null,
                 message: "Status informado inválido."
             });
+            const formatoUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+        if (clientOperationId != null &&
+            (typeof clientOperationId !== 'string' || !formatoUuid.test(clientOperationId))) {
+            return res.status(400).json({
+            success: false,
+            data: null,
+            message: 'Identificador da operação inválido.'
+        });
+        }
         }
 
         // Verifica se a observação é uma string.
@@ -70,7 +80,8 @@ async function atualizarStatus(req, res) {
             chamadoId,
             req.user,
             statusNormalizado,
-            observacao?.trim() || null
+            observacao?.trim() || null,
+            clientOperationId
         );
 
         return res.status(200).json({

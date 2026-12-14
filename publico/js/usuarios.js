@@ -21,7 +21,7 @@
 
             const role = document.createElement('select');
             role.setAttribute('aria-label', 'Perfil de ' + item.nome);
-            for (const name of ['SOLICITANTE', 'ATENDENTE', 'TECNICO', 'ADMIN']) {
+            for (const name of ['PROFESSOR', 'GESTOR', 'TECNICO', 'SUPER_ADMIN']) {
                 const option = document.createElement('option');
                 option.value = name;
                 option.textContent = name;
@@ -67,7 +67,7 @@
     }
     try {
         user = await HelpDeskAuth.requireUser(); HelpDeskAuth.navigation(user);
-        if (user.perfil !== 'ADMIN') {
+        if (user.perfil !== 'SUPER_ADMIN') {
             message.textContent = 'Acesso restrito a administradores.';
             return;
         }

@@ -39,7 +39,7 @@ function getUser() {
   auth_user_id: 'local-demo-user',
   nome: 'Desenvolvedor',
   email,
-  perfil: 'ADMIN',
+  perfil: 'SUPER_ADMIN',
   ativo: true
  };
 }
