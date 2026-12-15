@@ -5,9 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Consulte a fila, atribua técnicos e acompanhe os chamados dos laboratórios.">
     <title>Atendimentos | Help Desk dos Laboratórios</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/atendimentos.css">
     <link rel="stylesheet" href="css/conta.css">
     <link rel="stylesheet" href="css/layout.css">
+    <link rel="stylesheet" href="css/design-tokens.css">
 </head>
 <body class="pagina-interna pagina-atendimentos" data-pagina="atendimentos">
     <script src="js/layout.js"></script>
@@ -16,7 +20,7 @@
         <div class="hd-page-titulo">
             <p class="hd-eyebrow">Chamados</p>
             <h1>Gerenciamento de atendimentos</h1>
-            <p class="hd-page-desc">Consulte a fila, veja os detalhes e assuma chamados disponíveis.</p>
+            <p class="hd-page-desc">Chamados disponíveis ficam nas filas das equipes; gestores e administradores fazem a atribuição aos técnicos.</p>
         </div>
         <div class="hd-page-actions">
             <button class="botao botao-secundario" id="botaoAlertasP1" type="button" hidden>Ativar alertas P1</button>
@@ -27,6 +31,12 @@
     </header>
 
     <main class="hd-content">
+        <aside class="hd-offline-status" id="estadoFilaOffline" aria-live="polite" aria-atomic="true">
+            <strong id="tituloFilaOffline">Estado da conexão</strong>
+            <p id="textoFilaOffline">Carregando o estado das pendências deste dispositivo…</p>
+            <ul id="itensFilaOffline" hidden></ul>
+            <button id="tentarFilaOffline" class="botao botao-secundario" type="button" hidden>Tentar sincronizar itens com falha</button>
+        </aside>
         <section class="indicadores" aria-label="Resumo dos atendimentos">
             <article class="indicador">
                 <span class="indicador-icone disponivel">D</span>
@@ -65,7 +75,7 @@
             <div class="filtros">
                 <label class="campo-busca">
                     <span class="sr-only">Pesquisar chamado</span>
-                    <input id="busca" type="search" placeholder="Buscar por título, laboratório ou categoria">
+                    <input id="busca" type="search" placeholder="Buscar chamados...">
                 </label>
 
                 <label>
@@ -116,6 +126,7 @@
                 <div class="estado-vazio-icone">✓</div>
                 <h3>Nenhum chamado encontrado</h3>
                 <p>Altere os filtros ou atualize a fila para tentar novamente.</p>
+                <a id="acaoAbrirChamadoVazio" class="botao botao-primario" href="abertura.html" hidden>Abrir chamado</a>
             </div>
 
             <div class="estado-carregando" id="estadoCarregando">
@@ -179,6 +190,7 @@
                 <button class="botao botao-primario" id="salvarStatus" type="button">Salvar status</button>
             </section>
             <section id="controlesAtribuicao" hidden>
+                <p>Escolha um técnico ativo vinculado ao departamento. A atribuição é manual e coloca o chamado na fila de atendimento dessa pessoa.</p>
                 <label>Técnico responsável <select id="tecnicoDestino"></select></label>
                 <button class="botao botao-primario" id="atribuirTecnico" type="button">Atribuir técnico</button>
             </section>
@@ -203,6 +215,7 @@
     <script src="js/offline-store.js"></script>
     <script src="js/auth.bundle.js"></script>
     <script src="js/chamados-service.js"></script>
+    <script src="js/offline-status.js"></script>
     <script src="js/push-notifications.js"></script>
     <script src="js/atendimentos.js"></script>
 </body>

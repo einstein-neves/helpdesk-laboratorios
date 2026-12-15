@@ -26,6 +26,8 @@ test('cliente do dashboard envia as chamadas pela sessão do login e percorre as
 
  assert.equal((await api.listar('ABERTO')).length, 51);
  assert.deepEqual(chamadas.map(c => c.caminho), ['/tickets?offset=0&status=ABERTO', '/tickets?offset=50&status=ABERTO']);
+ await api.contagens();
+ assert.equal(chamadas.at(-1).caminho, '/tickets/counts');
 
  await api.mudarStatus(7, 'PENDENTE', 'Aguardando peça');
  assert.deepEqual(chamadas.at(-1), {

@@ -55,6 +55,7 @@
 
     function formatarTextoEnum(valor) {
         if (!valor) return "—";
+        if (valor === "MEDIA") return "Média";
         return valor
             .toLowerCase()
             .replaceAll("_", " ")
@@ -119,11 +120,13 @@
 
     function criarLinha(chamado) {
         const responsavel = chamado.tecnicoNome || "Não atribuído";
+        const departamento = chamado.departmentName || "Departamento não informado";
         return `
             <tr>
                 <td data-label="Chamado">
                     <strong>#${chamado.id} · ${escaparHtml(chamado.titulo)}</strong>
                     <small>${escaparHtml(chamado.categoria)}</small>
+                    <small class="departamento-chamado">${escaparHtml(departamento)}</small>
                 </td>
                 <td data-label="Laboratório">${escaparHtml(chamado.laboratorio)}</td>
                 <td data-label="Prioridade">
@@ -177,6 +180,11 @@
 
     function atualizarCabecalhoFila() {
         if (estado.fila === 'todos') {
+            if (window.ChamadosService.tecnicoAtual.perfil === 'PROFESSOR') {
+                elementos.tituloFila.textContent = 'Chamados abertos por você';
+                elementos.descricaoFila.textContent = 'Acompanhe o departamento responsável e o técnico atribuído pela equipe.';
+                return;
+            }
             elementos.tituloFila.textContent = 'Chamados permitidos para sua conta';
             elementos.descricaoFila.textContent = 'Acompanhe o status e consulte o histórico dos chamados.';
             return;
@@ -227,10 +235,20 @@
             elementos.detalheTecnico.textContent = chamado.tecnicoNome || "Aguardando atribuição";
 
             const disponivel = chamado.status === "ABERTO" && chamado.tecnicoId === null;
-            elementos.botaoAssumir.hidden = !disponivel || window.ChamadosService.tecnicoAtual.perfil !== "TECNICO";
-            elementos.mensagemAtribuicao.textContent = disponivel
-                ? "Ao assumir, o chamado entrará na sua fila de atendimento."
-                : `Responsável atual: ${chamado.tecnicoNome || "não definido"}.`;
+            const perfil = window.ChamadosService.tecnicoAtual.perfil;
+            // O endpoint de atribuição aceita gestor/administração; não oferecer autoatribuição ao técnico.
+            elementos.botaoAssumir.hidden = true;
+            if (chamado.tecnicoNome) {
+                elementos.mensagemAtribuicao.textContent = `Técnico responsável: ${chamado.tecnicoNome}. Departamento: ${chamado.departmentName || "não informado"}.`;
+            } else if (perfil === "PROFESSOR") {
+                elementos.mensagemAtribuicao.textContent = disponivel
+                    ? `Seu chamado está na fila de ${chamado.departmentName || "um departamento ainda não informado"}. A equipe responsável fará a atribuição a um técnico.`
+                    : "O chamado ainda não tem um técnico responsável.";
+            } else if (disponivel) {
+                elementos.mensagemAtribuicao.textContent = `${chamado.departmentName || "Departamento não informado"}: um gestor ou super administrador atribui o chamado a um técnico. A atribuição não é automática.`;
+            } else {
+                elementos.mensagemAtribuicao.textContent = `Responsável atual: ${chamado.tecnicoNome || "não definido"}.`;
+            }
 
             await prepararControles(chamado);
             elementos.modal.showModal();
@@ -313,12 +331,20 @@
         HelpDeskAuth.navigation(tecnico);
         window.HelpDeskPushNotifications?.iniciar(tecnico);
         if (tecnico.perfil === 'PROFESSOR') {
+            document.querySelector('.hd-page-titulo h1').textContent = 'Meus chamados';
+            document.querySelector('.hd-page-desc').textContent = 'Acompanhe o andamento, o departamento responsável e o técnico atribuído aos chamados que você abriu.';
+            elementos.botaoAtualizar.textContent = 'Atualizar meus chamados';
+            document.querySelector('.indicadores').hidden = true;
             estado.fila = 'todos';
             elementos.abas.forEach(aba => {
                 aba.hidden = aba.dataset.fila !== 'todos';
                 aba.classList.toggle('ativa', aba.dataset.fila === 'todos');
                 aba.setAttribute('aria-selected', String(aba.dataset.fila === 'todos'));
+                if (aba.dataset.fila === 'todos') aba.textContent = 'Meus chamados';
             });
+            document.querySelector('#estadoVazio h3').textContent = 'Nenhum chamado para mostrar';
+            document.querySelector('#estadoVazio p').textContent = 'Ajuste os filtros ou abra um chamado para registrar um problema ou solicitação.';
+            document.querySelector('#acaoAbrirChamadoVazio').hidden = false;
         }
         atualizarCabecalhoFila();
         configurarEventos();

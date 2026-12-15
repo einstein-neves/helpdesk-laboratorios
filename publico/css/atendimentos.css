@@ -1,20 +1,30 @@
 :root {
-    --azul-900: #12305a;
-    --azul-700: #1e4f91;
-    --azul-500: #2875d2;
-    --azul-100: #e9f2ff;
-    --cinza-950: #18212f;
-    --cinza-700: #4b5565;
-    --cinza-500: #7a8493;
-    --cinza-300: #d7dde6;
-    --cinza-200: #e8ecf1;
-    --cinza-100: #f4f6f9;
-    --branco: #ffffff;
+    --color-primary: #2563eb;
+    --color-secondary: #3b82f6;
+    --color-accent: #ea580c;
+    --color-background: #f8fafc;
+    --color-foreground: #1e293b;
+    --color-muted: #e9eff8;
+    --color-muted-foreground: #475569;
+    --color-border: #e2e8f0;
+    --color-card: #ffffff;
+    --color-ring: #2563eb;
+    --azul-900: #1e3a8a;
+    --azul-700: var(--color-primary);
+    --azul-500: var(--color-accent);
+    --azul-100: #eff6ff;
+    --cinza-950: var(--color-foreground);
+    --cinza-700: var(--color-muted-foreground);
+    --cinza-500: #64748b;
+    --cinza-300: var(--color-border);
+    --cinza-200: var(--color-border);
+    --cinza-100: var(--color-background);
+    --branco: var(--color-card);
     --verde: #16835e;
     --verde-claro: #e6f6f0;
     --amarelo: #9a6600;
     --amarelo-claro: #fff5d9;
-    --vermelho: #b22d36;
+    --vermelho: #dc2626;
     --vermelho-claro: #ffebed;
     --sombra: 0 10px 30px rgb(20 42 74 / 8%);
 }
@@ -26,9 +36,24 @@
 body {
     margin: 0;
     min-width: 320px;
-    background: var(--cinza-100);
-    color: var(--cinza-950);
-    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: "Fira Sans", "Segoe UI", Arial, sans-serif;
+}
+
+body[data-pagina="atendimentos"] {
+    --azul-900: #1e3a8a;
+    --azul-700: var(--color-primary);
+    --azul-500: var(--color-accent);
+    --azul-100: #eff6ff;
+    --cinza-950: var(--color-foreground);
+    --cinza-700: var(--color-muted-foreground);
+    --cinza-500: #64748b;
+    --cinza-300: var(--color-border);
+    --cinza-200: var(--color-border);
+    --cinza-100: var(--color-background);
+    --branco: var(--color-card);
+    --vermelho: #dc2626;
 }
 
 button,
@@ -570,6 +595,57 @@ td:first-child small {
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+[data-pagina="atendimentos"] h1,
+[data-pagina="atendimentos"] h2,
+[data-pagina="atendimentos"] h3,
+[data-pagina="atendimentos"] .indicador strong {
+    font-family: "Fira Code", "Courier New", monospace;
+}
+
+[data-pagina="atendimentos"] .botao-primario {
+    background: var(--color-accent-cta);
+    color: var(--color-on-accent-cta);
+    transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
+}
+
+[data-pagina="atendimentos"] .botao-primario:hover:not(:disabled) {
+    background: var(--color-accent-cta-hover);
+    color: var(--color-on-accent-cta);
+    opacity: 1;
+}
+
+[data-pagina="atendimentos"] .botao-secundario {
+    color: var(--color-primary);
+    border: 1px solid var(--color-primary);
+    background: transparent;
+}
+
+[data-pagina="atendimentos"] .botao-secundario:hover:not(:disabled) {
+    background: #eff6ff;
+}
+
+[data-pagina="atendimentos"] .painel,
+[data-pagina="atendimentos"] .indicador {
+    border-color: var(--color-border);
+    box-shadow: 0 4px 6px rgb(0 0 0 / 6%);
+}
+
+[data-pagina="atendimentos"] .aba.ativa {
+    border-bottom-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+[data-pagina="atendimentos"] input:focus,
+[data-pagina="atendimentos"] select:focus {
+    border-color: var(--color-ring);
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 16%);
+}
+
+[data-pagina="atendimentos"] :focus-visible {
+    outline: 3px solid var(--color-ring);
+    outline-offset: 3px;
 }
 
 [hidden] {

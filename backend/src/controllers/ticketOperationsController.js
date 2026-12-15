@@ -10,6 +10,7 @@ const fields = `t.id,t.titulo,t.descricao,t.laboratorio,t.categoria,t.prioridade
  t.nivel_sla AS "nivelSla",t.prazo_sla AS "prazoSla"`;
 const from = ' FROM tickets t JOIN users s ON s.id=t.solicitante_id LEFT JOIN users u ON u.id=t.tecnico_id LEFT JOIN departments d ON d.id=t.department_id ';
 const formatoUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const statusValidos = ['ABERTO','EM_ATENDIMENTO','PENDENTE','RESOLVIDO','FECHADO'];
 
 function validarOperacaoId(valor) {
  if (valor == null) return null;
@@ -61,10 +62,46 @@ async function listar(req,res) {
   params.push(req.query.status);
   filters.push('t.status=$'+params.length);
  }
+ if (req.query.departmentId !== undefined) {
+  const departmentId = Number(req.query.departmentId);
+  if (!Number.isSafeInteger(departmentId) || departmentId <= 0) throw fail(400,'Departamento invalido.');
+  params.push(departmentId);
+  filters.push('t.department_id=$'+params.length);
+ }
  params.push(offset);
  const where = filters.length ? filters.join(' AND ') : 'TRUE';
- const result=await pool.query('SELECT '+fields+from+'WHERE '+where+' ORDER BY t.data_abertura DESC,t.id DESC LIMIT 50 OFFSET $'+params.length,params);
+ const result=await pool.query("SELECT "+fields+from+"WHERE "+where+" ORDER BY t.prazo_sla ASC,CASE t.nivel_sla WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END,t.data_abertura ASC,t.id ASC LIMIT 50 OFFSET $"+params.length,params);
  ok(res,result.rows);
+}
+async function contar(req,res) {
+ const params=[];
+ const filters=[];
+ if(req.user.perfil==='PROFESSOR'){
+  params.push(req.user.id);
+  filters.push('t.solicitante_id=$'+params.length);
+ }else if(req.user.perfil==='TECNICO'){
+  params.push(req.user.id);
+  const userParam='$'+params.length;
+  const linked='EXISTS (SELECT 1 FROM user_departments ud WHERE ud.user_id='+userParam+' AND ud.department_id=t.department_id)';
+  filters.push("((t.tecnico_id="+userParam+" AND (t.department_id IS NULL OR "+linked+")) OR (t.status='ABERTO' AND t.tecnico_id IS NULL AND "+linked+"))");
+ }
+ const where=filters.length?filters.join(' AND '):'TRUE';
+ const result=await pool.query(`
+  SELECT 'status' AS tipo,t.status AS chave,NULL::text AS nome,COUNT(*)::integer AS total
+  FROM tickets t WHERE ${where} GROUP BY t.status
+  UNION ALL
+  SELECT 'departamento' AS tipo,COALESCE(t.department_id::text,'') AS chave,
+         COALESCE(d.nome,'Sem departamento') AS nome,COUNT(*)::integer AS total
+  FROM tickets t LEFT JOIN departments d ON d.id=t.department_id
+  WHERE ${where} GROUP BY t.department_id,d.nome`,params);
+ const porStatus=Object.fromEntries(statusValidos.map(status=>[status,0]));
+ const porDepartamento=[];
+ for(const row of result.rows){
+  if(row.tipo==='status') porStatus[row.chave]=row.total;
+  else porDepartamento.push({departmentId:row.chave?Number(row.chave):null,departmentName:row.nome,total:row.total});
+ }
+ porDepartamento.sort((a,b)=>b.total-a.total||a.departmentName.localeCompare(b.departmentName));
+ ok(res,{porStatus,porDepartamento});
 }
 async function buscar(req,res) {
  const ticketId=id(req.params.id);
@@ -259,4 +296,4 @@ const clientOperationId=validarOperacaoId(req.body?.clientOperationId);
  } catch(e) {await client.query('ROLLBACK');throw e;} finally {client.release();}
  ok(res,(await pool.query('SELECT '+fields+from+'WHERE t.id=$1',[ticketId])).rows[0]);
 }
-module.exports={listar,buscar,criar,atribuir,classificar};
+module.exports={listar,contar,buscar,criar,atribuir,classificar};

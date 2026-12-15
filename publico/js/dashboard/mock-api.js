@@ -138,6 +138,19 @@ export function criarClienteMock({ armazenamento = armazenamentoPadrao(), semDad
   const comTecnico = (c) => ({ ...c, tecnicoNome: c.tecnicoNome ?? TECNICOS[c.tecnicoId] ?? null });
 
   return {
+    async contagens() {
+      const { chamados } = carregar();
+      const porStatus = Object.fromEntries(STATUS.map(status => [status, chamados.filter(c => c.status === status).length]));
+      const grupos = new Map();
+      for (const chamado of chamados) {
+        const departmentId = chamado.departmentId ?? null;
+        const departmentName = chamado.departmentName ?? 'Sem departamento';
+        const atual = grupos.get(departmentId);
+        grupos.set(departmentId, { departmentId, departmentName, total: (atual?.total ?? 0) + 1 });
+      }
+      return { porStatus, porDepartamento: [...grupos.values()].sort((a, b) => b.total - a.total || a.departmentName.localeCompare(b.departmentName)) };
+    },
+
     async listar(status) {
       if (status && !STATUS.includes(status)) throw new ApiErro(400, 'Status informado inválido.');
       const { chamados } = carregar();

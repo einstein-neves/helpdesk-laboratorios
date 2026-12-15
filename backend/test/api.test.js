@@ -24,6 +24,12 @@ let userToUpdate={id:2,perfil:'TECNICO',ativo:true};
 let userHasActiveTickets=false;
 pool.query=async(sql,params)=>{
  queries.push({sql,params});
+ if(sql.includes("SELECT 'status' AS tipo")) return {rows:[
+  {tipo:'status',chave:'ABERTO',nome:null,total:2},
+  {tipo:'status',chave:'PENDENTE',nome:null,total:1},
+  {tipo:'departamento',chave:'7',nome:'Departamento de teste',total:2},
+  {tipo:'departamento',chave:'',nome:'Sem departamento',total:1}
+ ],rowCount:4};
  if(sql.includes('WHERE auth_user_id')) return {rows:profile?[profile]:[],rowCount:profile?1:0};
  if(sql.startsWith('SELECT id,nome,ativo,criado_em FROM departments')) return {rows:[{id:7,nome:'Departamento de teste',ativo:true}],rowCount:1};
  if(sql.startsWith('INSERT INTO departments')) return {rows:[{id:7,nome:params[0],ativo:true}],rowCount:1};
@@ -100,10 +106,12 @@ async function request(path,token='valid',options={}) {
  ...options,headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'}});
 }
 after(async()=>{global.fetch=realFetch;pool.connect=realConnect;await new Promise(r=>server.close(r));await pool.end();});
+
 test('config pública não expõe secret key e respostas bloqueiam scripts externos',async()=>{
  const response=await request('/config',null);
  assert.equal(response.status,200);
- assert.deepEqual(Object.keys((await response.json()).data).sort(),['publishableKey','url']);
+ assert.deepEqual(Object.keys((await response.json()).data).sort(),['publishableKey','url','vapidPublicKey']); // linha alterada para refletir as chaves públicas disponíveis Einstein
+ 
  assert.ok(response.headers.get('content-security-policy').includes("script-src 'self'"));
 });
 test('cadastro público encaminha os dados ao Supabase e responde JSON 201',async()=>{
@@ -188,6 +196,20 @@ test('remove a identidade de autenticação se falhar a gravação local',async(
  assert.equal(response.status,409);assert.equal(authCleanupRequests.filter(item=>item.method==='DELETE').length,1);
  failProvisionInsert=false;profile={id:1,perfil:'PROFESSOR',ativo:true};
 });
+test('contagens do dashboard retornam totais reais por status e departamento',async()=>{
+ const response=await request('/tickets/counts');
+ assert.equal(response.status,200);
+ const data=(await response.json()).data;
+ assert.deepEqual(data.porStatus,{ABERTO:2,EM_ATENDIMENTO:0,PENDENTE:1,RESOLVIDO:0,FECHADO:0});
+ assert.deepEqual(data.porDepartamento,[
+  {departmentId:7,departmentName:'Departamento de teste',total:2},
+  {departmentId:null,departmentName:'Sem departamento',total:1}
+ ]);
+ const query=queries.findLast(item=>item.sql.includes("SELECT 'status' AS tipo"));
+ assert.ok(query.sql.includes('t.solicitante_id=$1'));
+ assert.deepEqual(query.params,[profile.id]);
+});
+
 test('departamentos podem ser consultados e administrados pelo super admin',async()=>{
  profile={id:1,perfil:'PROFESSOR',ativo:true};
  assert.equal((await request('/departments')).status,200);
@@ -225,6 +247,13 @@ test('professor precisa indicar departamento e chamado retorna seus dados',async
  assert.equal(ticket.departmentId,7);assert.equal(ticket.departmentName,'Departamento de teste');
  const insert=queries.findLast(item=>item.sql.startsWith('INSERT INTO tickets'));
  assert.equal(insert.params[5],7);
+
+ for(const categoria of ['Manutenção predial','Elétrica','Ar-condicionado','Segurança/Infraestrutura']) {
+  const categorized=await request('/tickets','valid',{method:'POST',body:JSON.stringify({...body,departmentId:7,categoria})});
+  assert.equal(categorized.status,201,`Categoria não aceita: ${categoria}`);
+  const categoryInsert=transactionQueries.findLast(item=>item.sql.startsWith('INSERT INTO tickets'));
+  assert.equal(categoryInsert.params[3],categoria);
+ }
 });
 test('somente SUPER_ADMIN classifica chamado legado e recusa nova classificação',async()=>{
  profile={id:1,perfil:'GESTOR',ativo:true};
