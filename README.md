@@ -10,7 +10,7 @@ O projeto nasce da necessidade de substituir relatos informais e desorganizados 
 
 ## 👥 Equipe e Divisão de Responsabilidades
 
-Todos os 7 integrantes atuam diretamente no código e na evolução do sistema:
+Os 5 integrantes atuam diretamente no código e na evolução do sistema:
 
 | Integrante | Responsabilidade |
 | :--- | :--- |
